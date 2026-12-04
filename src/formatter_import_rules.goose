@@ -21,8 +21,10 @@ struct ImportProblem {
 
 fn standard_import(name: const u8[:]) -> bool {
     return name == "base64" || name == "binary" || name == "csv" || name == "dictionary"
-        || name == "exception" || name == "json" || name == "math" || name == "os"
-        || name == "regex" || name == "std" || name == "vec";
+        || name == "exception" || name == "ffi" || name == "json" || name == "mat"
+        || name == "math" || name == "os" || name == "quat" || name == "regex"
+        || name == "slice_pool" || name == "slice_pool_internal" || name == "slot_pool"
+        || name == "std" || name == "vec";
 }
 
 fn import_text_compare(left: const u8[:], right: const u8[:]) -> i64 {
@@ -107,10 +109,8 @@ fn scan_imports(tokens: lexer::Token[:]) -> ImportDecl[>..], i64, i64 {
             }
         }
         if depth == 0 && token.text == "namespace" {
-            var end = i + 1;
-            while end < tokens.len && tokens[end].text != ";" && tokens[end].text != "{" {
-                end += 1;
-            }
+            let name = next_significant(tokens, i + 1);
+            let end = next_significant(tokens, name + 1);
             if end < tokens.len && tokens[end].text == ";" {
                 namespace_end = end;
                 i = end + 1;

@@ -266,6 +266,20 @@ fn test_literal_preservation() {
     }
 }
 
+fn test_2026_5_syntax() {
+    expect_format("namespace demo; namespace m=mat; import local; import quat; import mat;",
+        "namespace demo;\n\nimport mat;\nimport quat;\n\nimport local;\n\nnamespace m = mat;\n");
+    expect_rule("import mat;\nimport quat;\n\nimport local;\n\nnamespace m = mat;\n", 12, 0);
+    expect_fragment("fn a(){}deprecated fn old(){}", "}\n\ndeprecated fn old()");
+    expect_fragment("fn a(){}deprecated \"use b\" inline fn old(){}", "}\n\ndeprecated \"use b\" inline fn old()");
+    expect_fragment("fn f(){for x,i in log {use(log[i..],log[..^1]);}}", "use(log[i..], log[..^1])");
+    expect_fragment("fn f(){use(1_000,3.141_592e1_0,0xF_F.A_Bp+1_0);}", "1_000, 3.141_592e1_0, 0xF_F.A_Bp+1_0");
+    expect_fragment("fn f(){return 0xF_F .abs()+0x10.len();}", "0xF_F .abs()");
+    expect_fragment("fn f(){return - -x as! i64;}", "return - -x as! i64;");
+    expect_fragment("fn f(){&s.a.==b||a.!=b}", "&s.a .== b || a .!= b");
+    expect_rule("fn f() {\n    a.==b\n}\n", 2, 1);
+}
+
 fn test_corpus_file(path: const u8[:]) {
     var source: u8[>..] = [];
     assert(read_file(path, source));
@@ -289,6 +303,7 @@ fn main() {
     test_comment_policy();
     test_limits_and_configuration();
     test_literal_preservation();
+    test_2026_5_syntax();
     let argv = args();
     for i in 1..argv.len {
         test_corpus_file(argv[i]);

@@ -132,6 +132,7 @@ fn pop_delimiter(w: Writer&) {
 
 fn is_binary_operator(text: const u8[:]) -> bool {
     return text == "=" || text == ".=" || text == "+" || text == "-" || text == "&"
+        || text == ".==" || text == ".!="
         || text == "*" || text == "/" || text == "%" || text == "=="
         || text == "!=" || text == "<" || text == ">" || text == "<="
         || text == ">=" || text == "&&" || text == "||" || text == "|"
@@ -284,6 +285,9 @@ fn write_token(w: Writer&, tokens: lexer::Token[:], i: i64, marks: bool[:]) {
             newline(w);
         }
         return;
+    }
+    if !w.line_start && w.previous_index >= 0 && requires_token_gap(tokens, w.previous_index, i) {
+        space(w);
     }
     if write_brace(w, tokens, i) || write_delimiter(w, tokens, i, marks)
         || write_separator(w, tokens, i) {

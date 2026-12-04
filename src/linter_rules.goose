@@ -323,14 +323,7 @@ fn unary(tokens: lexer::Token[:], index: i64) -> bool {
 }
 
 fn binary_operator(text: const u8[:]) -> bool {
-    return text == "=" || text == ".=" || text == "+" || text == "-" || text == "&"
-        || text == "*" || text == "/" || text == "%" || text == "=="
-        || text == "!=" || text == "<" || text == ">" || text == "<="
-        || text == ">=" || text == "&&" || text == "||" || text == "|"
-        || text == "^" || text == "<<" || text == ">>" || text == "+="
-        || text == "-=" || text == "*=" || text == "/=" || text == "%="
-        || text == "&=" || text == "|=" || text == "^=" || text == "<<="
-        || text == ">>=" || text == "->" || text == "=>";
+    return formatter::is_binary_operator(text);
 }
 
 fn protected_lines(tokens: lexer::Token[:], line_count: i64) -> bool[>..] {

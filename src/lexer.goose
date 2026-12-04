@@ -61,7 +61,7 @@ fn identifier_byte(byte: u8) -> bool {
 }
 
 fn decimal_digit(byte: u8) -> bool {
-    return (byte >= '0' && byte <= '9') || byte == '_';
+    return byte >= '0' && byte <= '9';
 }
 
 fn hexadecimal_digit(byte: u8) -> bool {
@@ -69,51 +69,47 @@ fn hexadecimal_digit(byte: u8) -> bool {
         || (byte >= 'A' && byte <= 'F');
 }
 
+fn scan_digits(source: const u8[:], start: i64, hex: bool) -> i64 {
+    var at = start;
+    while at < source.len && (decimal_digit(source[at]) || source[at] == '_'
+        || hex && hexadecimal_digit(source[at])) {
+        at += 1;
+    }
+    return at;
+}
+
 fn scan_number(source: const u8[:], start: i64) -> i64 {
     var at = start;
     if at + 1 < source.len && source[at] == '0'
         && (source[at + 1] == 'x' || source[at + 1] == 'X') {
         at += 2;
-        while at < source.len && hexadecimal_digit(source[at]) {
-            at += 1;
-        }
-        if at + 1 < source.len && source[at] == '.' && source[at + 1] != '.'
+        at = scan_digits(source, at, true);
+        if at + 1 < source.len && source[at] == '.'
             && hexadecimal_digit(source[at + 1]) {
             at += 1;
-            while at < source.len && hexadecimal_digit(source[at]) {
-                at += 1;
-            }
+            at = scan_digits(source, at, true);
         }
         if at < source.len && (source[at] == 'p' || source[at] == 'P') {
             at += 1;
             if at < source.len && (source[at] == '+' || source[at] == '-') {
                 at += 1;
             }
-            while at < source.len && decimal_digit(source[at]) {
-                at += 1;
-            }
+            at = scan_digits(source, at, false);
         }
         return at;
     }
 
-    while at < source.len && decimal_digit(source[at]) {
+    at = scan_digits(source, at, false);
+    if at + 1 < source.len && source[at] == '.' && decimal_digit(source[at + 1]) {
         at += 1;
-    }
-    if at + 1 < source.len && source[at] == '.' && source[at + 1] != '.'
-        && source[at + 1] >= '0' && source[at + 1] <= '9' {
-        at += 1;
-        while at < source.len && decimal_digit(source[at]) {
-            at += 1;
-        }
+        at = scan_digits(source, at, false);
     }
     if at < source.len && (source[at] == 'e' || source[at] == 'E') {
         at += 1;
         if at < source.len && (source[at] == '+' || source[at] == '-') {
             at += 1;
         }
-        while at < source.len && decimal_digit(source[at]) {
-            at += 1;
-        }
+        at = scan_digits(source, at, false);
     }
     return at;
 }
@@ -151,6 +147,9 @@ fn long_operator_at(source: const u8[:], at: i64) -> const u8[:] {
     }
     if rest.starts_with("=>") {
         return "=>";
+    }
+    if rest.starts_with(".==") || rest.starts_with(".!=") {
+        return rest[..3];
     }
     if rest.starts_with(".=") {
         return ".=";

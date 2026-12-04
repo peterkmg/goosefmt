@@ -30,7 +30,7 @@ fn has_trailing_comment(tokens: lexer::Token[:], index: i64) -> bool {
 fn is_function_modifier(text: const u8[:]) -> bool {
     return text == "extern" || text == "export" || text == "recursive"
         || text == "checkfree" || text == "simd" || text == "inline"
-        || text == "thread_fn";
+        || text == "thread_fn" || text == "deprecated";
 }
 
 fn is_type_reference(tokens: lexer::Token[:], index: i64) -> bool {
@@ -166,13 +166,15 @@ fn is_unary_context(tokens: lexer::Token[:], index: i64) -> bool {
     }
     let previous = tokens[before];
     if text == "&" {
-        if previous.text == "for" || previous.text == "in" || previous.text == "return"
-            || previous.text == "=" || previous.text == ".=" || previous.text == "("
+        if previous.text == "{" || previous.text == ";" || previous.text == "for"
+            || previous.text == "in" || previous.text == "return" || previous.text == "="
+            || previous.text == ".=" || previous.text == "("
             || previous.text == "[" || previous.text == "," || previous.text == ":"
             || previous.text == "=>" || previous.text == "&&" || previous.text == "||"
             || previous.text == "!" || previous.text == "~" || previous.text == "+"
             || previous.text == "-" || previous.text == "*" || previous.text == "/"
-            || previous.text == "==" || previous.text == "!=" || previous.text == "if"
+            || previous.text == "==" || previous.text == "!=" || previous.text == ".=="
+            || previous.text == ".!=" || previous.text == "if"
             || previous.text == "while" || previous.text == "guard" || previous.text == "match" {
             return true;
         }
@@ -184,9 +186,6 @@ fn is_unary_context(tokens: lexer::Token[:], index: i64) -> bool {
     }
     if text == "^" {
         return previous.text == "[" || previous.text == ".." || previous.text == "..=";
-    }
-    if text == "*" && previous.end == tokens[index].start {
-        return false;
     }
     return previous.text == "(" || previous.text == "[" || previous.text == "{"
         || previous.text == "," || previous.text == ":" || previous.text == "="
@@ -258,7 +257,8 @@ fn function_declaration_start(tokens: lexer::Token[:], index: i64) -> i64 {
             start = previous;
         } else if tokens[previous].kind == lexer::STRING {
             let modifier = previous_significant(tokens, previous);
-            if modifier < 0 || tokens[modifier].text != "extern" {
+            if modifier < 0 || (tokens[modifier].text != "extern"
+                && tokens[modifier].text != "export" && tokens[modifier].text != "deprecated") {
                 break;
             }
             start = modifier;
@@ -310,6 +310,23 @@ fn function_declaration_breaks_all(tokens: lexer::Token[:]) -> bool[>..] {
     return breaks;
 }
 
+fn requires_token_gap(tokens: lexer::Token[:], previous_index: i64, current_index: i64) -> bool {
+    let previous = tokens[previous_index];
+    let current = tokens[current_index];
+    if current.text == "." && previous.kind == lexer::NUMBER && current_index + 1 < tokens.len {
+        let number = previous.text;
+        return (number.starts_with("0x") || number.starts_with("0X"))
+            && find(number, "p") < 0 && find(number, "P") < 0
+            && lexer::hexadecimal_digit(tokens[current_index + 1].text[0]);
+    }
+    if previous.end == current.start || (previous.kind != lexer::OPERATOR && previous.text != "."
+        && previous.text != ":") || (current.kind != lexer::OPERATOR && current.text != "." && current.text != ":") {
+        return false;
+    }
+    let joined = str(previous.text, current.text);
+    return lexer::operator_at(joined, 0).len > previous.text.len || joined == "//" || joined == "/*";
+}
+
 fn needs_space(tokens: lexer::Token[:], previous_index: i64, current_index: i64, marks: bool[:]) -> bool {
     if previous_index < 0 {
         return false;
@@ -325,6 +342,12 @@ fn needs_space(tokens: lexer::Token[:], previous_index: i64, current_index: i64,
     }
     if marks[previous_index] && (p.text == ">" || p.text == ">>") && c == "in" {
         return true;
+    }
+    if p.text == "!" {
+        let before = previous_significant(tokens, previous_index);
+        if before >= 0 && tokens[before].text == "as" {
+            return true;
+        }
     }
     if marks[previous_index] || marks[current_index] {
         return false;
