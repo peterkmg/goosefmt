@@ -106,3 +106,7 @@ Run `task test` for the Goose regression suite, `task build` to build the execut
 `./goosefmt check src` to check this repository with its default limits. The regression runner
 also accepts source file paths: `goose run src/tests.goose -- path/to/file.goose` verifies
 formatting stability and preservation of code tokens outside sorted imports.
+
+## License
+
+goosefmt is licensed under the [Apache License, Version 2.0](LICENSE.md).
