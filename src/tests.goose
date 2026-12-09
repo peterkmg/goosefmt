@@ -280,6 +280,35 @@ fn test_2026_5_syntax() {
     expect_rule("fn f() {\n    a.==b\n}\n", 2, 1);
 }
 
+fn test_2026_6_syntax() {
+    expect_format("trusted fn a(){}coro fn b(){}fn c(){}",
+        "trusted fn a() {\n}\n\ncoro fn b() {\n}\n\nfn c() {\n}\n");
+    expect_format("deprecated \"use new\" trusted fn old(){}deprecated \"use c\" coro fn oc(){}",
+        "deprecated \"use new\" trusted fn old() {\n}\n\ndeprecated \"use c\" coro fn oc() {\n}\n");
+    expect_format("coro fn f(n: i64) -> i64 yield i64 resume i64 {let s = yield n;return s;}",
+        "coro fn f(n: i64) -> i64 yield i64 resume i64 {\n    let s = yield n;\n    return s;\n}\n");
+    expect_format("coro fn g(n: i64)yield i64 {yield n * n;}", "coro fn g(n: i64) yield i64 {\n    yield n * n;\n}\n");
+    expect_fragment("fn f(){let ev=yield (Wait.Writable{fd:1}) as (Ready, Hangup);}",
+        "yield (Wait.Writable {\n            fd: 1\n        }) as (Ready, Hangup)");
+    expect_fragment("fn f(){let n=(x + 1) as i64;}", "(x + 1) as i64");
+    expect_fragment("fn f(){let q=x as(u32 in nodes);}", "x as (u32 in nodes)");
+    expect_format("fn f(){assert !x;assert(!x);}", "fn f() {\n    assert !x;\n    assert(!x);\n}\n");
+    expect_format("const assert !holds_linear<T>, \"msg\";", "const assert !holds_linear<T>, \"msg\";\n");
+    expect_fragment("fn f(){let f=serve(x);let w,more=resume(f,sense(w,g));return more;}",
+        "let w, more = resume(f, sense(w, g));");
+    expect_fragment("struct Node{next:linear Node&<u32>?}",
+        "struct Node {\n    next: linear Node&<u32>?\n}");
+    expect_fragment("fn f(h: linear Node&, d: linear u8[:]) -> linear Node& {return take(h);}",
+        "fn f(h: linear Node&, d: linear u8[:]) -> linear Node& {");
+    expect_rule("trusted fn f(h: linear Node&, data: linear u8[:]) -> linear Node& {return h;}\n", 11, 0);
+    expect_rule("coro fn f(n: i64) yield i64 {yield n;}\n", 11, 0);
+    expect_rule("struct Node{next: linear Node&<u32>?}\n", 11, 0);
+    expect_rule("const assert !holds_linear<T>, \"msg\";\n", 16, 0);
+    expect_rule("coro fn many(a:i32,b:i32,c:i32,d:i32,e:i32,f:i32,g:i32)yield i64{}\n", 8, 1);
+    expect_rule("coro fn four() -> i32,i32,i32,i32 resume i64{}\n", 9, 1);
+    expect_rule("fn f() {\n    let n = take(x.field);\n    let m = replace(a.b, v);\n}\n", 17, 0);
+}
+
 fn test_corpus_file(path: const u8[:]) {
     var source: u8[>..] = [];
     assert(read_file(path, source));
@@ -304,6 +333,7 @@ fn main() {
     test_limits_and_configuration();
     test_literal_preservation();
     test_2026_5_syntax();
+    test_2026_6_syntax();
     let argv = args();
     for i in 1..argv.len {
         test_corpus_file(argv[i]);

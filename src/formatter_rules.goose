@@ -30,7 +30,8 @@ fn has_trailing_comment(tokens: lexer::Token[:], index: i64) -> bool {
 fn is_function_modifier(text: const u8[:]) -> bool {
     return text == "extern" || text == "export" || text == "recursive"
         || text == "checkfree" || text == "simd" || text == "inline"
-        || text == "thread_fn" || text == "deprecated";
+        || text == "thread_fn" || text == "deprecated" || text == "trusted"
+        || text == "coro";
 }
 
 fn is_type_reference(tokens: lexer::Token[:], index: i64) -> bool {
@@ -359,6 +360,9 @@ fn needs_space(tokens: lexer::Token[:], previous_index: i64, current_index: i64,
         if c == "&" && p.kind == lexer::IDENT {
             return true;
         }
+        if c == "!" && (p.text == "assert" || p.text == "const") {
+            return true;
+        }
         return p.kind == lexer::IDENT && (p.text == "return" || p.text == "for"
             || p.text == "in" || p.text == "if" || p.text == "while"
             || p.text == "guard" || p.text == "match" || p.text == "else");
@@ -377,8 +381,7 @@ fn ordinary_space(tokens: lexer::Token[:], previous_index: i64, current_index: i
     if p.text == "(" || p.text == "[" || p.text == "." || p.text == "::" {
         return false;
     }
-    if p.text == "]" && c == "var" && previous_index >= 2
-        && tokens[previous_index - 2].text == "reusable" {
+    if (p.text == ")" || p.text == "]") && current.kind == lexer::IDENT {
         return true;
     }
     if c == "{" {
@@ -389,7 +392,8 @@ fn ordinary_space(tokens: lexer::Token[:], previous_index: i64, current_index: i
     }
     if c == "(" {
         return p.kind == lexer::IDENT && (p.text == "return" || p.text == "if"
-            || p.text == "while" || p.text == "for" || p.text == "match");
+            || p.text == "while" || p.text == "for" || p.text == "match"
+            || p.text == "yield" || p.text == "as");
     }
     if c == "[" {
         if p.kind == lexer::IDENT && (p.text == "return" || p.text == "break") {

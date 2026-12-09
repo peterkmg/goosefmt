@@ -3,7 +3,7 @@
 `goosefmt` is a Goose command-line formatter and linter, implemented in Goose. It uses Goose's
 standard `os` module for file access and has no third-party dependencies.
 
-Build and run it with [Goose v2026.5](https://github.com/aardappel/goose/releases/tag/v2026.5).
+Build and run it with [Goose v2026.6](https://github.com/aardappel/goose/releases/tag/v2026.6).
 
 ## Run
 
@@ -84,7 +84,9 @@ The linter reports these rules:
 The formatter sorts imports into package, standard library, and project module groups. It keeps
 file-local namespace aliases after the imports and preserves numeric separators and deprecation messages.
 It keeps multi-value returns, multi-bindings, and `for` headers on one line, recognizes Goose generic and
-prefix-reference syntax, and attaches `else` branches to the preceding closing brace.
+prefix-reference syntax, and attaches `else` branches to the preceding closing brace. It treats `trusted`
+and `coro` as function modifiers, keeps `yield`/`resume` clauses and `yield e as V` expressions spaced, and
+handles `linear` types and `const assert` statements.
 
 The formatter tokenizes Goose comments, strings, raw strings, and nested block comments before
 changing whitespace. It expands blocks and statement separators vertically, uses four-space
