@@ -21,6 +21,7 @@ struct Writer {
     line_start: bool,
     pending_space: bool,
     extra_indent: bool,
+    continued_line: bool,
     output: u8[>..],
 }
 
@@ -36,6 +37,7 @@ fn writer(config: FormatConfig) -> Writer {
         line_start: true,
         pending_space: false,
         extra_indent: false,
+        continued_line: false,
         output: [],
     };
 }
@@ -51,6 +53,7 @@ fn ensure_indent(w: Writer&, first: u8) {
         return;
     }
     w.line_indent = indent_level(w.nesting, first, w.extra_indent);
+    w.continued_line = w.extra_indent;
     spaces(w, w.line_indent * w.indent_width);
     w.line_start = false;
     w.extra_indent = false;
@@ -107,7 +110,8 @@ fn blank_line(w: Writer&) {
 fn push_delimiter(w: Writer&, delimiter: u8, context: i32) {
     if w.nesting.count < w.block_contexts.len {
         w.block_contexts[w.nesting.count] = context;
-        advance_indentation(w.nesting, delimiter, w.line_indent);
+        let closing = closing_block_indent(w.nesting, context, w.line_indent, w.continued_line);
+        advance_indentation(w.nesting, delimiter, w.line_indent, closing);
     }
 }
 

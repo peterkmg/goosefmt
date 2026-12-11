@@ -108,6 +108,15 @@ fn test_braces_in_arguments() {
     expect_rule(wrapped, 1, 0);
 }
 
+fn test_continued_block_headers() {
+    let guard_body = "fn f() {\n    guard !valid(a)\n        && !valid(b) else {\n            report();\n            return;\n    }\n}\n";
+    expect_format("fn f(){\nguard !valid(a)\n&& !valid(b) else{report();return;}\n}", guard_body);
+    expect_rule(guard_body, 1, 0);
+    let if_body = "fn f() {\n    if (a\n        && b) {\n            work();\n    }\n}\n";
+    expect_format("fn f(){\nif (a\n&& b) {\nwork();\n}\n}", if_body);
+    expect_rule(if_body, 1, 0);
+}
+
 fn test_references_and_angles() {
     expect_fragment("fn f(){for & x in xs {use(& d.slots[i].val);}}", "for &x in xs {");
     expect_fragment("fn f(){use(& d.slots[i].val);}", "use(&d.slots[i].val);");
@@ -335,6 +344,7 @@ fn test_corpus_file(path: const u8[:]) {
 fn main() {
     test_statement_blocks();
     test_braces_in_arguments();
+    test_continued_block_headers();
     test_references_and_angles();
     test_modifiers();
     test_imports();
