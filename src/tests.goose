@@ -97,6 +97,15 @@ fn test_statement_blocks() {
     expect_fragment("fn f(){match p {A=>1,B=>2,}}", "        A => 1,\n        B => 2,");
 }
 
+fn test_operator_continuations() {
+    let expected = "fn f() -> bool {\n    return a &&\n        b &&\n        (c || d);\n}\n";
+    expect_format("fn f()->bool{\nreturn a&&\nb&&\n(c||d);\n}", expected);
+    expect_rule(expected, 1, 0);
+    expect_rule("fn f() -> bool {\n    return a &&\n    b;\n}\n", 1, 1);
+    expect_fragment("fn f(){\nreturn first || // keep\nsecond;\n}", "first || // keep\n        second;");
+    expect_fragment("fn f(){\nreturn a +\nb;\n}", "a +\n        b;");
+}
+
 fn test_references_and_angles() {
     expect_fragment("fn f(){for & x in xs {use(& d.slots[i].val);}}", "for &x in xs {");
     expect_fragment("fn f(){use(& d.slots[i].val);}", "use(&d.slots[i].val);");
@@ -323,6 +332,7 @@ fn test_corpus_file(path: const u8[:]) {
 
 fn main() {
     test_statement_blocks();
+    test_operator_continuations();
     test_references_and_angles();
     test_modifiers();
     test_imports();

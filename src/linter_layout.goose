@@ -12,7 +12,7 @@ struct LineState {
 }
 
 fn check_indent(
-    line: const u8[:], tokens: lexer::Token[:], state: LineState,
+    line: const u8[:], tokens: lexer::Token[:], generic: bool[:], state: LineState,
     options: config::Options, issues: Issue[>..]&
 ) {
     var actual: i64 = 0;
@@ -41,8 +41,7 @@ fn check_indent(
     }
     let index = state.token_index;
     if index < tokens.len && tokens[index].line == state.line_number
-        && binary_operator(tokens[index].text) && !unary(tokens, index)
-        && parens == 0 && squares == 0 {
+        && parens == 0 && squares == 0 && formatter::operator_continuation(tokens, index, generic, squares) {
         expected_depth += 1;
     }
     if has_tab || actual != expected_depth * options.indent_width {
@@ -50,7 +49,8 @@ fn check_indent(
     }
 }
 
-fn lint_lines(source: const u8[:], tokens: lexer::Token[:], options: config::Options, issues: Issue[>..]&) {
+fn lint_lines(source: const u8[:], tokens: lexer::Token[:], generic: bool[:],
+    options: config::Options, issues: Issue[>..]&) {
     let lines = split(source, '\n');
     let protected = protected_lines(tokens, lines.len);
     let long_literals = long_literal_lines(tokens, lines.len, options.max_line_length);
@@ -70,7 +70,7 @@ fn lint_lines(source: const u8[:], tokens: lexer::Token[:], options: config::Opt
             add(issues, i + 1, options.max_line_length + 1, 6);
         }
         if options.lint_indentation && trim(line).len > 0 && !protected[i] {
-            check_indent(line, tokens, state, options, issues);
+            check_indent(line, tokens, generic, state, options, issues);
         }
         while state.token_index < tokens.len && tokens[state.token_index].line == state.line_number {
             advance_nesting(state.depth, tokens[state.token_index], false);
