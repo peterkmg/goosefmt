@@ -5,6 +5,7 @@ import lexer;
 
 let BLOCK_STATEMENT: i32 = 1;
 let BLOCK_LAYOUT: i32 = 2;
+let BLOCK_INLINE: i32 = 3;
 
 fn previous_significant(tokens: lexer::Token[:], index: i64) -> i64 {
     var i = index - 1;

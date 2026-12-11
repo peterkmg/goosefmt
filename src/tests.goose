@@ -8,10 +8,12 @@ import formatter;
 import lexer;
 import linter;
 
-fn formatted(source: const u8[:]) -> u8[>..] {
+fn formatted(source: const u8[:], compact_empty: bool = false, preserve_single: bool = false) -> u8[>..] {
     return formatter::format_source(source, formatter::FormatConfig {
             indent_width: 4,
-            final_newline: true
+            final_newline: true,
+            compact_empty_blocks: compact_empty,
+            preserve_single_item_blocks: preserve_single,
         });
 }
 
@@ -45,13 +47,13 @@ fn assert_tokens_preserved(source: const u8[:], actual: const u8[:]) {
     }
 }
 
-fn expect_format(source: const u8[:], expected: const u8[:]) {
-    let actual = formatted(source);
+fn expect_format(source: const u8[:], expected: const u8[:], compact_empty: bool = false, preserve_single: bool = false) {
+    let actual = formatted(source, compact_empty, preserve_single);
     if actual != expected {
         print("Unexpected format:\n", actual, "Expected:\n", expected);
     }
     assert(actual == expected);
-    let second = formatted(actual);
+    let second = formatted(actual, compact_empty, preserve_single);
     assert(second == actual);
     assert_tokens_preserved(source, actual);
 }
@@ -95,6 +97,24 @@ fn test_statement_blocks() {
     expect_fragment("struct Pair{a:i32,b:i32}", "    a: i32,\n    b: i32");
     expect_fragment("fn f(){let p=Pair{a:1,b:2};}", "        a: 1,\n        b: 2");
     expect_fragment("fn f(){match p {A=>1,B=>2,}}", "        A => 1,\n        B => 2,");
+}
+
+fn test_block_styles() {
+    expect_format("fn noop() {}\n", "fn noop() {\n}\n");
+    expect_format("fn noop() {\r\n \t\r\n}\r\n", "fn noop() {}\n", true);
+    expect_format("fn f(){/* keep */}", "fn f() {\n    /* keep */\n}\n", true);
+    expect_format("fn f() { if ok {} }\n", "fn f() { if ok {} }\n", true, true);
+    expect_format("fn f() { if ok {} }\n", "fn f() {\n    if ok {\n    }\n}\n", false, true);
+
+    expect_format("fn f(){\nguard ready() else{return 1;}\n}",
+        "fn f() {\n    guard ready() else { return 1; }\n}\n", false, true);
+    expect_format("fn f(ok:bool)->i32 {if ok{0}else{1}}",
+        "fn f(ok: bool) -> i32 { if ok { 0 } else { 1 } }\n", false, true);
+    expect_format("fn f(ok: bool) -> i32 {\n    if ok {\n        0\n    } else { 1 }\n}\n",
+        "fn f(ok: bool) -> i32 {\n    if ok {\n        0\n    } else { 1 }\n}\n", false, true);
+    expect_format("fn f(){if ok {work();cleanup();}}",
+        "fn f() {\n    if ok {\n        work();\n        cleanup();\n    }\n}\n", false, true);
+    expect_format("fn f(){let values=[0;4];}", "fn f() { let values = [0; 4]; }\n", false, true);
 }
 
 fn test_references_and_angles() {
@@ -323,6 +343,7 @@ fn test_corpus_file(path: const u8[:]) {
 
 fn main() {
     test_statement_blocks();
+    test_block_styles();
     test_references_and_angles();
     test_modifiers();
     test_imports();

@@ -8,11 +8,15 @@ import lexer;
 struct FormatConfig {
     indent_width: i64,
     final_newline: bool,
+    compact_empty_blocks: bool = false,
+    preserve_single_item_blocks: bool = false,
 }
 
 struct Writer {
     indent: i64,
     indent_width: i64,
+    compact_empty_blocks: bool,
+    preserve_single_item_blocks: bool,
     previous_index: i64,
     source_newlines: i64,
     square_depth: i64,
@@ -29,6 +33,8 @@ fn writer(config: FormatConfig) -> Writer {
     return Writer {
         indent: 0,
         indent_width: config.indent_width,
+        compact_empty_blocks: config.compact_empty_blocks,
+        preserve_single_item_blocks: config.preserve_single_item_blocks,
         previous_index: -1,
         source_newlines: 0,
         square_depth: 0,
@@ -150,6 +156,53 @@ fn function_declaration_breaks(tokens: lexer::Token[:]) -> bool[>..] {
     return function_declaration_breaks_all(tokens);
 }
 
+fn in_inline_block(w: Writer&) -> bool {
+    return w.delimiter_count > 0 && w.block_contexts[w.delimiter_count - 1] == BLOCK_INLINE;
+}
+
+fn continues_after_brace(text: const u8[:]) -> bool {
+    return text == "else" || text == ";" || text == "," || text == ")" || text == "]"
+        || text == "." || text == "::" || is_binary_operator(text);
+}
+
+recursive fn inline_block_end(tokens: lexer::Token[:], open: i64, compact_empty: bool) -> i64 {
+    let line = tokens[open].line;
+    let first = next_significant(tokens, open + 1);
+    var i = first;
+    var squares: i64 = 0;
+    while i < tokens.len && tokens[i].end_line == line {
+        let text = tokens[i].text;
+        if text == "}" {
+            if i == first && (!compact_empty || i != open + 1) {
+                return -1;
+            }
+            return i;
+        }
+        if text == "{" {
+            let close = inline_block_end(tokens, i, compact_empty);
+            if close < 0 || (close > i + 1 && block_context(tokens, i) != BLOCK_STATEMENT) {
+                return -1;
+            }
+            i = close;
+            let next = next_significant(tokens, i + 1);
+            if next >= tokens.len || (tokens[next].text != "}" && !continues_after_brace(tokens[next].text)) {
+                return -1;
+            }
+        } else if text == "[" {
+            squares += 1;
+        } else if text == "]" {
+            squares -= 1;
+        } else if text == ";" && squares == 0 {
+            let next = next_significant(tokens, i + 1);
+            if next >= tokens.len || tokens[next].text != "}" {
+                return -1;
+            }
+        }
+        i = next_significant(tokens, i + 1);
+    }
+    return -1;
+}
+
 fn write_source_newline(w: Writer&, tokens: lexer::Token[:], i: i64) {
     let token = tokens[i];
     if token.kind == lexer::NEWLINE {
@@ -178,13 +231,31 @@ fn write_brace(w: Writer&, tokens: lexer::Token[:], i: i64) -> bool {
         }
         write_char(w, '{');
         w.indent += 1;
-        push_delimiter(w, '{', block_context(tokens, i));
-        newline(w);
+        var context = block_context(tokens, i);
+        if w.preserve_single_item_blocks && context == BLOCK_STATEMENT
+            && inline_block_end(tokens, i, w.compact_empty_blocks) > i + 1 {
+            context = BLOCK_INLINE;
+        }
+        push_delimiter(w, '{', context);
+        if context == BLOCK_INLINE {
+            space(w);
+        } else {
+            newline(w);
+        }
         return true;
     }
 
     if token.text == "}" && token.kind == lexer::PUNCTUATION {
-        if !w.line_start {
+        let previous = w.previous_index;
+        if w.compact_empty_blocks && previous >= 0
+            && tokens[previous].kind == lexer::PUNCTUATION && tokens[previous].text == "{" {
+            while w.output.len > 0 && w.output[w.output.len - 1] == '\n' {
+                w.output.pop();
+            }
+            w.line_start = false;
+        } else if in_inline_block(w) {
+            space(w);
+        } else if !w.line_start {
             newline(w);
         }
         if w.indent > 0 {
@@ -195,11 +266,9 @@ fn write_brace(w: Writer&, tokens: lexer::Token[:], i: i64) -> bool {
         }
         write_char(w, '}');
         let next = next_significant(tokens, i + 1);
+        let closes_inline_parent = next < tokens.len && tokens[next].text == "}" && in_inline_block(w);
         if !has_trailing_comment(tokens, i) && (next >= tokens.len
-            || (tokens[next].text != "else" && tokens[next].text != ";"
-            && tokens[next].text != "," && tokens[next].text != ")"
-            && tokens[next].text != "]" && tokens[next].text != "."
-            && tokens[next].text != "::" && !is_binary_operator(tokens[next].text))) {
+            || (!continues_after_brace(tokens[next].text) && !closes_inline_parent)) {
             newline(w);
         }
         return true;
@@ -238,7 +307,7 @@ fn write_separator(w: Writer&, tokens: lexer::Token[:], i: i64) -> bool {
     let token = tokens[i];
     if token.text == ";" {
         write_char(w, ';');
-        if w.delimiter_count > 0 && w.delimiters[w.delimiter_count - 1] == '[' {
+        if in_inline_block(w) || (w.delimiter_count > 0 && w.delimiters[w.delimiter_count - 1] == '[') {
             space(w);
         } else if !has_trailing_comment(tokens, i) {
             newline(w);
