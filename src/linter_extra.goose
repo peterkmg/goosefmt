@@ -200,6 +200,104 @@ fn lint_const_global_names(
     }
 }
 
+fn match_body_open(tokens: lexer::Token[:], match_index: i64, generic: bool[:]) -> i64 {
+    var parens: i64 = 0;
+    var squares: i64 = 0;
+    var angles: i64 = 0;
+    var i = formatter::next_significant(tokens, match_index + 1);
+    while i < tokens.len {
+        let token = tokens[i];
+        if token.kind == lexer::NEWLINE || token.kind == lexer::COMMENT {
+            i += 1;
+            continue;
+        }
+        let text = token.text;
+        if parens == 0 && squares == 0 && angles == 0 {
+            if text == "{" {
+                return i;
+            }
+            if text == ";" || text == "}" {
+                return -1;
+            }
+        }
+        if text == "(" {
+            parens += 1;
+        } else if text == ")" && parens > 0 {
+            parens -= 1;
+        } else if text == "[" {
+            squares += 1;
+        } else if text == "]" && squares > 0 {
+            squares -= 1;
+        } else if generic[i] && text == "<" {
+            angles += 1;
+        } else if generic[i] && (text == ">" || text == ">>") && angles > 0 {
+            angles -= if text == ">>" {
+                2
+            } else {
+                1
+            };
+        }
+        i += 1;
+    }
+    return -1;
+}
+
+fn lint_match_braces(
+    tokens: lexer::Token[:],
+    open: i64,
+    close: i64,
+    generic: bool[:],
+    issues: Issue[>..]&
+) {
+    var depth = nesting();
+    var unbraced: i64[>..] = [];
+    var has_braced = false;
+    let start = open + 1;
+    for i in start..close {
+        let token = tokens[i];
+        if at_top(depth) && token.kind == lexer::OPERATOR && token.text == "=>" {
+            let body = formatter::next_significant(tokens, i + 1);
+            if body < close {
+                if tokens[body].kind == lexer::PUNCTUATION && tokens[body].text == "{" {
+                    has_braced = true;
+                } else {
+                    unbraced.push(body);
+                }
+            }
+        }
+        advance_nesting(depth, token, generic[i]);
+    }
+    if has_braced {
+        for body in unbraced {
+            add(issues, tokens[body].line, tokens[body].column, 21);
+        }
+    }
+}
+
+fn lint_consistent_branch_braces(
+    tokens: lexer::Token[:],
+    generic: bool[:],
+    options: config::Options,
+    issues: Issue[>..]&
+) {
+    if !options.lint_consistent_branch_braces {
+        return;
+    }
+    for i in tokens.len {
+        if tokens[i].kind != lexer::IDENT || tokens[i].text != "match" {
+            continue;
+        }
+        let open = match_body_open(tokens, i, generic);
+        if open < 0 {
+            continue;
+        }
+        let close = matching_delimiter(tokens, open, "{", "}");
+        if close > open {
+            lint_match_braces(tokens, open, close, generic, issues);
+        }
+    }
+}
+
 fn lint_extended(
     tokens: lexer::Token[:],
     generic: bool[:],
@@ -217,4 +315,5 @@ fn lint_extended(
     lint_reference_bind_push(tokens, generic, options, issues);
     lint_compound_asserts(tokens, options, issues);
     lint_bounded_control_flow(tokens, options, issues);
+    lint_consistent_branch_braces(tokens, generic, options, issues);
 }

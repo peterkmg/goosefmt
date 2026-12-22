@@ -61,6 +61,7 @@ reference_bind_push = true
 split_compound_assert = true
 bounded_control_flow = true
 file_summary_only = true
+consistent_branch_braces = false
 strict_safety = false
 ```
 
@@ -82,6 +83,7 @@ The linter reports these rules:
 - `G018`: compound assertions
 - `G019`: visible loop termination (recursive functions are checked when `strict_safety` is enabled)
 - `G020`: only an optional, nonempty `//` file summary on physical line 1 is allowed
+- `G021`: require braces on every `match` arm when any arm uses a block (`consistent_branch_braces`, disabled by default)
 
 The formatter sorts imports into package, standard library, and project module groups. It keeps
 file-local namespace aliases after the imports and preserves numeric separators and deprecation messages.

@@ -107,7 +107,10 @@ fn rule_name(rule: i32) -> const u8[:] {
     if rule == 19 {
         return "G019";
     }
-    return "G020";
+    if rule == 20 {
+        return "G020";
+    }
+    return "G021";
 }
 
 fn description(rule: i32) -> const u8[:] {
@@ -168,7 +171,10 @@ fn description(rule: i32) -> const u8[:] {
     if rule == 19 {
         return "bound loop termination and avoid recursive functions in strict safety mode";
     }
-    return "only a nonempty // file summary on line 1 is allowed";
+    if rule == 20 {
+        return "only a nonempty // file summary on line 1 is allowed";
+    }
+    return "use braces on all match arms when any arm uses a block";
 }
 
 fn generic_angle_tokens(tokens: lexer::Token[:]) -> bool[>..] {

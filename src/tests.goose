@@ -260,6 +260,46 @@ fn test_assertions_and_loops() {
     expect_rule("recursive fn f(){}\n", 19, 0);
 }
 
+fn test_consistent_branch_braces() {
+    var options = config::defaults();
+    assert(!options.lint_consistent_branch_braces);
+    let mixed = "fn f(status: Status) -> DispatchResult {\n    match status {\n        NeedFds => DispatchResult.NeedFds,\n        BadPayload => DispatchResult.BadArgs,\n        Ok => {\n            srv.create_shm_pool(tx, state, call, req);\n            DispatchResult.Ok\n        },\n    }\n}\n";
+    assert(count_rule(mixed, 21, options) == 0);
+    assert(config::set_boolean(options, "lint", "consistent_branch_braces", "true") == "");
+    assert(options.lint_consistent_branch_braces);
+    let issues = linter::lint(mixed, options);
+    assert(count_rule(mixed, 21, options) == 2);
+    var first_line: i64 = 0;
+    var second_line: i64 = 0;
+    for issue in issues {
+        if issue.rule == 21 {
+            if first_line == 0 {
+                first_line = issue.line;
+            } else {
+                second_line = issue.line;
+            }
+        }
+    }
+    assert(first_line == 3);
+    assert(second_line == 4);
+
+    let braced_inline = "fn f(status: Status) -> DispatchResult {\n    match status {\n        NeedFds => { DispatchResult.NeedFds },\n        BadPayload => { DispatchResult.BadArgs },\n        Ok => {\n            srv.create_shm_pool(tx, state, call, req);\n            DispatchResult.Ok\n        },\n    }\n}\n";
+    assert(count_rule(braced_inline, 21, options) == 0);
+    expect_format(braced_inline, braced_inline, true, true);
+
+    let all_expr = "fn f(r: i32) -> Rect {\n    match r {\n        1 => Rect { x: 1, y: 2 },\n        _ => clipped,\n    }\n}\n";
+    assert(count_rule(all_expr, 21, options) == 0);
+
+    let all_blocks = "fn f(s: State) -> bool {\n    match s {\n        Submit => {},\n        Closed => { return true; },\n        Failed => {\n            report();\n            return false;\n        },\n    }\n}\n";
+    assert(count_rule(all_blocks, 21, options) == 0);
+
+    let nested_ok = "fn f(a: i32, b: i32) -> i32 {\n    match a {\n        0 => {\n            match b {\n                1 => 10,\n                _ => 20,\n            }\n        },\n        _ => { 0 },\n    }\n}\n";
+    assert(count_rule(nested_ok, 21, options) == 0);
+
+    let nested_mixed = "fn f(a: i32, b: i32) -> i32 {\n    match a {\n        0 => match b {\n            1 => { 10 },\n            _ => { 20 },\n        },\n        _ => { 0 },\n    }\n}\n";
+    assert(count_rule(nested_mixed, 21, options) == 1);
+}
+
 fn test_comment_policy() {
     expect_rule("", 20, 0);
     expect_rule("namespace demo;\n", 20, 0);
@@ -400,6 +440,7 @@ fn main() {
     test_parens_and_constants();
     test_reference_bindings();
     test_assertions_and_loops();
+    test_consistent_branch_braces();
     test_comment_policy();
     test_limits_and_configuration();
     test_literal_preservation();
