@@ -46,6 +46,7 @@ struct Options {
     lint_split_compound_assert: bool,
     lint_bounded_control_flow: bool,
     lint_file_summary_only: bool,
+    lint_consistent_branch_braces: bool = false,
     strict_safety: bool,
 }
 
@@ -311,6 +312,10 @@ fn set_extended_boolean(options: Options&, key: const u8[:], enabled: bool) -> c
     }
     if key == "file_summary_only" {
         options.lint_file_summary_only = enabled;
+        return "";
+    }
+    if key == "consistent_branch_braces" {
+        options.lint_consistent_branch_braces = enabled;
         return "";
     }
     return "unknown setting";
