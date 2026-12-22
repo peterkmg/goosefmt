@@ -2,6 +2,7 @@
 namespace formatter;
 
 import formatter_imports;
+import formatter_lists;
 import formatter_rules;
 import lexer;
 
@@ -10,14 +11,30 @@ struct FormatConfig {
     final_newline: bool,
     compact_empty_blocks: bool = false,
     preserve_single_item_blocks: bool = false,
+    max_line_length: i64 = 120,
+    bin_pack_parameters: i32 = PACK_BIN_PACK,
+    bin_pack_parameters_max: i64 = 4,
+    bin_pack_arguments: i32 = PACK_BIN_PACK,
+    bin_pack_arguments_max: i64 = 4,
+}
+
+struct RangeSpan {
+    start: i64,
+    end: i64,
+    enclosing_stop: i64,
 }
 
 struct Writer {
     line_indent: i64,
     nesting: Indentation,
     indent_width: i64,
+    max_line_length: i64,
     compact_empty_blocks: bool,
     preserve_single_item_blocks: bool,
+    bin_pack_parameters: i32,
+    bin_pack_parameters_max: i64,
+    bin_pack_arguments: i32,
+    bin_pack_arguments_max: i64,
     previous_index: i64,
     source_newlines: i64,
     square_depth: i64,
@@ -29,6 +46,7 @@ struct Writer {
     pending_space: bool,
     extra_indent: bool,
     continued_line: bool,
+    force_flat: bool,
     output: u8[>..],
 }
 
@@ -37,8 +55,13 @@ fn writer(config: FormatConfig) -> Writer {
         line_indent: 0,
         nesting: Indentation {},
         indent_width: config.indent_width,
+        max_line_length: config.max_line_length,
         compact_empty_blocks: config.compact_empty_blocks,
         preserve_single_item_blocks: config.preserve_single_item_blocks,
+        bin_pack_parameters: config.bin_pack_parameters,
+        bin_pack_parameters_max: config.bin_pack_parameters_max,
+        bin_pack_arguments: config.bin_pack_arguments,
+        bin_pack_arguments_max: config.bin_pack_arguments_max,
         previous_index: -1,
         source_newlines: 0,
         square_depth: 0,
@@ -50,6 +73,7 @@ fn writer(config: FormatConfig) -> Writer {
         pending_space: false,
         extra_indent: false,
         continued_line: false,
+        force_flat: false,
         output: [],
     };
 }
@@ -407,24 +431,50 @@ fn write_token(w: Writer&, tokens: lexer::Token[:], i: i64, marks: bool[:]) {
     write_raw(w, token.text);
 }
 
+recursive fn format_tokens_range(
+    w: Writer&,
+    tokens: lexer::Token[:],
+    marks: bool[:],
+    function_breaks: bool[:],
+    stack: ListStack&,
+    span: RangeSpan
+) {
+    var i = span.start;
+    while i < span.end {
+        if function_breaks[i] {
+            blank_line(w);
+        }
+        if tokens[i].kind == lexer::NEWLINE {
+            if !w.force_flat {
+                write_source_newline(w, tokens, i, marks);
+            }
+            i += 1;
+            continue;
+        }
+        w.source_newlines = 0;
+        if !w.force_flat && tokens[i].kind == lexer::PUNCTUATION && tokens[i].text == "(" {
+            let list_span = RangeSpan { start: i, end: span.end, enclosing_stop: span.enclosing_stop };
+            let next_i = try_format_paren_list(w, tokens, marks, function_breaks, stack, list_span);
+            if next_i >= 0 {
+                i = next_i;
+                continue;
+            }
+        }
+        write_token(w, tokens, i, marks);
+        w.previous_index = i;
+        i += 1;
+    }
+}
+
 fn format_source(source: const u8[:], config: FormatConfig) -> u8[>..] {
     let import_source = format_imports(source);
     let tokens = lexer::lex(import_source);
     let marks = generic_angles(tokens);
     let function_breaks = function_declaration_breaks(tokens);
+    var stack = ListStack {};
     var w = writer(config);
-    for i in tokens.len {
-        if function_breaks[i] {
-            blank_line(w);
-        }
-        if tokens[i].kind == lexer::NEWLINE {
-            write_source_newline(w, tokens, i, marks);
-            continue;
-        }
-        w.source_newlines = 0;
-        write_token(w, tokens, i, marks);
-        w.previous_index = i;
-    }
+    let full = RangeSpan { start: 0, end: tokens.len, enclosing_stop: -1 };
+    format_tokens_range(w, tokens, marks, function_breaks, stack, full);
     if config.final_newline && w.output.len > 0 && w.output[w.output.len - 1] != '\n' {
         w.output.push('\n');
     }

@@ -4,6 +4,11 @@ namespace config;
 import os;
 import std;
 
+let PACK_PRESERVE: i32 = 0;
+let PACK_BIN_PACK: i32 = 1;
+let PACK_ONE_PER_LINE: i32 = 2;
+let PACK_ALWAYS_ONE_PER_LINE: i32 = 3;
+
 struct Options {
     indent_width: i64,
     max_line_length: i64,
@@ -14,6 +19,10 @@ struct Options {
     final_newline: bool,
     compact_empty_blocks: bool = false,
     preserve_single_item_blocks: bool = false,
+    bin_pack_parameters: i32 = PACK_BIN_PACK,
+    bin_pack_parameters_max: i64 = 4,
+    bin_pack_arguments: i32 = PACK_BIN_PACK,
+    bin_pack_arguments_max: i64 = 4,
     lint_indentation: bool,
     lint_spacing: bool,
     lint_statement_lines: bool,
@@ -64,9 +73,61 @@ fn defaults() -> Options {
     };
 }
 
+fn parse_pack_mode(raw: const u8[:]) -> i32, bool {
+    var value = raw;
+    if value.len >= 2
+        && ((value[0] == '"' && value[value.len - 1] == '"')
+            || (value[0] == '\'' && value[value.len - 1] == '\'')) {
+        value = value[1..value.len - 1];
+    }
+    if value == "true" || value == "bin_pack" || value == "BinPack" {
+        return PACK_BIN_PACK, true;
+    }
+    if value == "false" || value == "one_per_line" || value == "OnePerLine" {
+        return PACK_ONE_PER_LINE, true;
+    }
+    if value == "always_one_per_line" || value == "AlwaysOnePerLine" {
+        return PACK_ALWAYS_ONE_PER_LINE, true;
+    }
+    if value == "preserve" || value == "Preserve" {
+        return PACK_PRESERVE, true;
+    }
+    return PACK_PRESERVE, false;
+}
+
+fn set_pack_mode(options: Options&, section: const u8[:], key: const u8[:], value: const u8[:]) -> const u8[:] {
+    if section != "format" {
+        return "unknown setting";
+    }
+    let mode, ok = parse_pack_mode(value);
+    if !ok {
+        return "expected bin_pack, one_per_line, always_one_per_line, preserve, true, or false";
+    }
+    if key == "bin_pack_parameters" {
+        options.bin_pack_parameters = mode;
+        return "";
+    }
+    if key == "bin_pack_arguments" {
+        options.bin_pack_arguments = mode;
+        return "";
+    }
+    return "unknown setting";
+}
+
 fn set_integer(options: Options&, section: const u8[:], key: const u8[:], value: const u8[:]) -> const u8[:] {
     let parsed,
     ok = parse_int(value);
+    if section == "format" && (key == "bin_pack_parameters_max" || key == "bin_pack_arguments_max") {
+        if !ok || parsed < 0 {
+            return "expected a non-negative integer";
+        }
+        if key == "bin_pack_parameters_max" {
+            options.bin_pack_parameters_max = parsed;
+            return "";
+        }
+        options.bin_pack_arguments_max = parsed;
+        return "";
+    }
     if !ok || parsed < 1 {
         return "expected a positive integer";
     }
@@ -120,6 +181,9 @@ fn set_boolean(options: Options&, section: const u8[:], key: const u8[:], value:
     if section == "format" && key == "preserve_single_item_blocks" {
         options.preserve_single_item_blocks = enabled;
         return "";
+    }
+    if section == "format" && (key == "bin_pack_parameters" || key == "bin_pack_arguments") {
+        return set_pack_mode(options, section, key, value);
     }
     if section != "lint" {
         return "unknown setting";
@@ -246,7 +310,9 @@ fn load(path: const u8[:]) -> Options, const u8[:] {
         let key = trim(line[0..equals]);
         let value = trim(line[equals + 1..]);
         var error: const u8[:] = "";
-        if value == "true" || value == "false" {
+        if section == "format" && (key == "bin_pack_parameters" || key == "bin_pack_arguments") {
+            error = set_pack_mode(options, section, key, value);
+        } else if value == "true" || value == "false" {
             error = set_boolean(options, section, key, value);
         } else {
             error = set_integer(options, section, key, value);

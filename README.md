@@ -32,9 +32,14 @@ another file. The supported settings are:
 ```toml
 [format]
 indent_width = 4
+max_line_length = 120
 final_newline = true
 compact_empty_blocks = false
 preserve_single_item_blocks = false
+bin_pack_parameters = "bin_pack"
+bin_pack_parameters_max = 4
+bin_pack_arguments = "bin_pack"
+bin_pack_arguments_max = 4
 
 [lint]
 max_line_length = 120
@@ -98,6 +103,20 @@ Set `compact_empty_blocks = true` to write empty brace pairs as `{}`. Set
 `preserve_single_item_blocks = true` to keep a code block with one statement or expression on
 one line when it is already written that way. This setting preserves line breaks in multiline
 bodies. Both settings default to `false` and can be enabled independently.
+
+`bin_pack_parameters` and `bin_pack_arguments` control wrapping for function parameter lists and
+function call argument lists (default `"bin_pack"`), using `max_line_length` as the line budget
+and block-style parentheses (breaking after `(` and placing `)` on its own line when multiline):
+
+- `"bin_pack"` (or `true`): fit on one line if possible; otherwise bin-pack across indented lines
+  when the item count is below `bin_pack_parameters_max` / `bin_pack_arguments_max` (default `4`,
+  or `0` for no count cutoff), and place one item per line once the count reaches that threshold.
+- `"one_per_line"` (or `false`): fit on one line if possible; otherwise place one item per line.
+- `"always_one_per_line"`: place every item of a nonempty list on its own line.
+- `"preserve"`: preserve existing source line breaks inside the list.
+
+Lists containing comments or multiline brace blocks preserve their source line breaks. Trailing
+commas are preserved and keep the list multiline.
 
 `G014` counts physical lines from the opening body brace through the closing brace, including
 comments and blank lines. `G017` is a local, syntax-based warning: it tracks direct pool-result

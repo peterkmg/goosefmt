@@ -375,6 +375,160 @@ fn test_2026_6_syntax() {
     expect_rule("fn f() {\n    let n = take(x.field);\n    let m = replace(a.b, v);\n}\n", 17, 0);
 }
 
+fn expect_format_config(source: const u8[:], expected: const u8[:], cfg: formatter::FormatConfig) {
+    let actual = formatter::format_source(source, cfg);
+    if actual != expected {
+        print("Unexpected format:\n", actual, "Expected:\n", expected);
+    }
+    assert(actual == expected);
+    let second = formatter::format_source(actual, cfg);
+    assert(second == actual);
+    assert_tokens_preserved(source, actual);
+}
+
+fn test_parameter_and_argument_packing() {
+    let cfg = formatter::FormatConfig {
+        indent_width: 4,
+        final_newline: true,
+        max_line_length: 60,
+    };
+    expect_format_config(
+        "fn add5(\n    a: i32,\n    b: i32,\n    c: i32,\n    d: i32,\n    e: i32\n) -> i32 {\n    return a;\n}\n",
+        "fn add5(a: i32, b: i32, c: i32, d: i32, e: i32) -> i32 {\n    return a;\n}\n",
+        cfg
+    );
+    let bin_packed_params = "fn configure_pipeline(\n    device: const Device&, renderer: Renderer&,\n    cfg: const BackendConfig&\n) -> bool {\n    return true;\n}\n";
+    expect_format_config(
+        "fn configure_pipeline(device: const Device&, renderer: Renderer&, cfg: const BackendConfig&) -> bool {\n    return true;\n}\n",
+        bin_packed_params,
+        cfg
+    );
+    expect_rule(bin_packed_params, 1, 0);
+
+    let per_line_params = "fn open_output(\n    device: const Device&,\n    renderer: Renderer&,\n    state: WaylandState&,\n    cfg: const BackendConfig&\n) -> bool {\n    return true;\n}\n";
+    expect_format_config(
+        "fn open_output(device: const Device&, renderer: Renderer&, state: WaylandState&, cfg: const BackendConfig&) -> bool {\n    return true;\n}\n",
+        per_line_params,
+        cfg
+    );
+    expect_rule(per_line_params, 1, 0);
+
+    let bin_packed_args = "fn f() {\n    apply_config(\n        first_long_argument, second_long_argument,\n        third_long_argument\n    );\n}\n";
+    expect_format_config(
+        "fn f() {\n    apply_config(first_long_argument, second_long_argument, third_long_argument);\n}\n",
+        bin_packed_args,
+        cfg
+    );
+    expect_rule(bin_packed_args, 1, 0);
+
+    let per_line_args = "fn f() {\n    dispatch_event(\n        first_argument,\n        second_argument,\n        third_argument,\n        fourth_argument\n    );\n}\n";
+    expect_format_config(
+        "fn f() {\n    dispatch_event(first_argument, second_argument, third_argument, fourth_argument);\n}\n",
+        per_line_args,
+        cfg
+    );
+    expect_rule(per_line_args, 1, 0);
+
+    expect_format_config(
+        "fn f() {\n    let ok = short_call(a, b) && very_long_secondary_call(first_arg, second_arg, third_arg, fourth_arg);\n}\n",
+        "fn f() {\n    let ok = short_call(a, b) && very_long_secondary_call(\n        first_arg,\n        second_arg,\n        third_arg,\n        fourth_arg\n    );\n}\n",
+        cfg
+    );
+    expect_format_config(
+        "fn with_comment(\n    a: i32, // keep\n    b: i32\n) {\n}\n",
+        "fn with_comment(\n    a: i32, // keep\n    b: i32\n) {\n}\n",
+        cfg
+    );
+    expect_format_config(
+        "fn with_trailing(\n    a: i32, b: i32, c: i32, d: i32,\n) -> i32 {\n    return a;\n}\n",
+        "fn with_trailing(\n    a: i32,\n    b: i32,\n    c: i32,\n    d: i32,\n) -> i32 {\n    return a;\n}\n",
+        cfg
+    );
+    let nested_calls = "fn f() {\n    outer(\n        inner(\n        first_very_long_arg, second_very_long_arg,\n        third_very_long_arg\n        ),\n        final_arg\n    );\n}\n";
+    expect_format_config(
+        "fn f() {\n    outer(inner(first_very_long_arg, second_very_long_arg, third_very_long_arg), final_arg);\n}\n",
+        nested_calls,
+        cfg
+    );
+    expect_rule(nested_calls, 1, 0);
+}
+
+fn test_packing_configuration() {
+    let one_per_line = formatter::FormatConfig {
+        indent_width: 4,
+        final_newline: true,
+        max_line_length: 60,
+        bin_pack_parameters: formatter::PACK_ONE_PER_LINE,
+        bin_pack_arguments: formatter::PACK_PRESERVE,
+    };
+    expect_format_config(
+        "fn configure_pipeline(device: const Device&, renderer: Renderer&) -> bool {\n    call_something(\n        a, b\n    );\n}\n",
+        "fn configure_pipeline(\n    device: const Device&,\n    renderer: Renderer&\n) -> bool {\n    call_something(\n        a, b\n    );\n}\n",
+        one_per_line
+    );
+
+    let always_one = formatter::FormatConfig {
+        indent_width: 4,
+        final_newline: true,
+        max_line_length: 120,
+        bin_pack_parameters: formatter::PACK_ALWAYS_ONE_PER_LINE,
+        bin_pack_arguments: formatter::PACK_ALWAYS_ONE_PER_LINE,
+    };
+    expect_format_config(
+        "fn empty() {\n    noop();\n}\n\nfn pair(a: i32, b: i32) {\n    use(a, b);\n}\n",
+        "fn empty() {\n    noop();\n}\n\nfn pair(\n    a: i32,\n    b: i32\n) {\n    use(\n        a,\n        b\n    );\n}\n",
+        always_one
+    );
+
+    let unlimited = formatter::FormatConfig {
+        indent_width: 4,
+        final_newline: true,
+        max_line_length: 55,
+        bin_pack_parameters: formatter::PACK_BIN_PACK,
+        bin_pack_parameters_max: 0,
+    };
+    expect_format_config(
+        "fn open_output(a: Device&, b: Renderer&, c: State&, d: Config&) -> bool {\n    return true;\n}\n",
+        "fn open_output(\n    a: Device&, b: Renderer&, c: State&, d: Config&\n) -> bool {\n    return true;\n}\n",
+        unlimited
+    );
+
+    let threshold_three = formatter::FormatConfig {
+        indent_width: 4,
+        final_newline: true,
+        max_line_length: 55,
+        bin_pack_parameters: formatter::PACK_BIN_PACK,
+        bin_pack_parameters_max: 3,
+    };
+    expect_format_config(
+        "fn three_params(first_item: Device&, second_item: Renderer&, third_item: State&) -> bool {\n    return true;\n}\n",
+        "fn three_params(\n    first_item: Device&,\n    second_item: Renderer&,\n    third_item: State&\n) -> bool {\n    return true;\n}\n",
+        threshold_three
+    );
+
+    var options = config::defaults();
+    assert(options.bin_pack_parameters == config::PACK_BIN_PACK);
+    assert(options.bin_pack_parameters_max == 4);
+    assert(options.bin_pack_arguments == config::PACK_BIN_PACK);
+    assert(options.bin_pack_arguments_max == 4);
+    assert(config::set_pack_mode(options, "format", "bin_pack_parameters", "\"one_per_line\"") == "");
+    assert(options.bin_pack_parameters == config::PACK_ONE_PER_LINE);
+    assert(config::set_pack_mode(options, "format", "bin_pack_parameters", "AlwaysOnePerLine") == "");
+    assert(options.bin_pack_parameters == config::PACK_ALWAYS_ONE_PER_LINE);
+    assert(config::set_boolean(options, "format", "bin_pack_arguments", "false") == "");
+    assert(options.bin_pack_arguments == config::PACK_ONE_PER_LINE);
+    assert(config::set_boolean(options, "format", "bin_pack_arguments", "true") == "");
+    assert(options.bin_pack_arguments == config::PACK_BIN_PACK);
+    assert(config::set_pack_mode(options, "format", "bin_pack_arguments", "\"preserve\"") == "");
+    assert(options.bin_pack_arguments == config::PACK_PRESERVE);
+    assert(config::set_pack_mode(options, "format", "bin_pack_arguments", "\"bogus\"").len > 0);
+    assert(config::set_integer(options, "format", "bin_pack_parameters_max", "0") == "");
+    assert(options.bin_pack_parameters_max == 0);
+    assert(config::set_integer(options, "format", "bin_pack_arguments_max", "3") == "");
+    assert(options.bin_pack_arguments_max == 3);
+    assert(config::set_integer(options, "format", "bin_pack_parameters_max", "-1").len > 0);
+}
+
 fn test_corpus_file(path: const u8[:]) {
     var source: u8[>..] = [];
     assert(read_file(path, source));
@@ -405,6 +559,8 @@ fn main() {
     test_literal_preservation();
     test_2026_5_syntax();
     test_2026_6_syntax();
+    test_parameter_and_argument_packing();
+    test_packing_configuration();
     let argv = args();
     for i in 1..argv.len {
         test_corpus_file(argv[i]);
