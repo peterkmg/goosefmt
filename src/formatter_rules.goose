@@ -479,8 +479,8 @@ fn ordinary_space(tokens: lexer::Token[:], previous_index: i64, current_index: i
     }
     if c == "(" {
         return p.kind == lexer::IDENT && (p.text == "return" || p.text == "if"
-            || p.text == "while" || p.text == "for" || p.text == "guard" || p.text == "match"
-            || p.text == "yield" || p.text == "as");
+            || p.text == "while" || p.text == "for" || p.text == "in" || p.text == "guard"
+            || p.text == "match" || p.text == "yield" || p.text == "as");
     }
     if c == "[" {
         if p.kind == lexer::IDENT && (p.text == "return" || p.text == "break") {
