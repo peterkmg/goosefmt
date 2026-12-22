@@ -4,6 +4,10 @@ namespace config;
 import os;
 import std;
 
+let BOOL_BREAK_PRESERVE: i32 = 0;
+let BOOL_BREAK_BEFORE: i32 = 1;
+let BOOL_BREAK_AFTER: i32 = 2;
+
 struct Options {
     indent_width: i64,
     max_line_length: i64,
@@ -14,6 +18,7 @@ struct Options {
     final_newline: bool,
     compact_empty_blocks: bool = false,
     preserve_single_item_blocks: bool = false,
+    break_boolean_operators: i32 = BOOL_BREAK_PRESERVE,
     lint_indentation: bool,
     lint_spacing: bool,
     lint_statement_lines: bool,
@@ -62,6 +67,42 @@ fn defaults() -> Options {
         lint_file_summary_only: true,
         strict_safety: false,
     };
+}
+
+fn parse_boolean_break_mode(raw: const u8[:]) -> i32, bool {
+    var value = raw;
+    if value.len >= 2
+        && ((value[0] == '"' && value[value.len - 1] == '"')
+            || (value[0] == '\'' && value[value.len - 1] == '\'')) {
+        value = value[1..value.len - 1];
+    }
+    if value == "false" || value == "preserve" || value == "Preserve" {
+        return BOOL_BREAK_PRESERVE, true;
+    }
+    if value == "true" || value == "before" || value == "Before" {
+        return BOOL_BREAK_BEFORE, true;
+    }
+    if value == "after" || value == "After" {
+        return BOOL_BREAK_AFTER, true;
+    }
+    return BOOL_BREAK_PRESERVE, false;
+}
+
+fn set_boolean_break_mode(
+    options: Options&,
+    section: const u8[:],
+    key: const u8[:],
+    value: const u8[:]
+) -> const u8[:] {
+    if section != "format" || key != "break_boolean_operators" {
+        return "unknown setting";
+    }
+    let mode, ok = parse_boolean_break_mode(value);
+    if !ok {
+        return "expected preserve, before, after, true, or false";
+    }
+    options.break_boolean_operators = mode;
+    return "";
 }
 
 fn set_integer(options: Options&, section: const u8[:], key: const u8[:], value: const u8[:]) -> const u8[:] {
@@ -120,6 +161,9 @@ fn set_boolean(options: Options&, section: const u8[:], key: const u8[:], value:
     if section == "format" && key == "preserve_single_item_blocks" {
         options.preserve_single_item_blocks = enabled;
         return "";
+    }
+    if section == "format" && key == "break_boolean_operators" {
+        return set_boolean_break_mode(options, section, key, value);
     }
     if section != "lint" {
         return "unknown setting";
@@ -246,7 +290,9 @@ fn load(path: const u8[:]) -> Options, const u8[:] {
         let key = trim(line[0..equals]);
         let value = trim(line[equals + 1..]);
         var error: const u8[:] = "";
-        if value == "true" || value == "false" {
+        if section == "format" && key == "break_boolean_operators" {
+            error = set_boolean_break_mode(options, section, key, value);
+        } else if value == "true" || value == "false" {
             error = set_boolean(options, section, key, value);
         } else {
             error = set_integer(options, section, key, value);

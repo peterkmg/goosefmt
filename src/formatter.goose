@@ -1,6 +1,7 @@
 // Goose source formatter.
 namespace formatter;
 
+import formatter_booleans;
 import formatter_imports;
 import formatter_rules;
 import lexer;
@@ -10,14 +11,18 @@ struct FormatConfig {
     final_newline: bool,
     compact_empty_blocks: bool = false,
     preserve_single_item_blocks: bool = false,
+    max_line_length: i64 = 120,
+    break_boolean_operators: i32 = BOOL_BREAK_PRESERVE,
 }
 
 struct Writer {
     line_indent: i64,
     nesting: Indentation,
     indent_width: i64,
+    max_line_length: i64,
     compact_empty_blocks: bool,
     preserve_single_item_blocks: bool,
+    break_boolean_operators: i32,
     previous_index: i64,
     source_newlines: i64,
     square_depth: i64,
@@ -37,8 +42,10 @@ fn writer(config: FormatConfig) -> Writer {
         line_indent: 0,
         nesting: Indentation {},
         indent_width: config.indent_width,
+        max_line_length: config.max_line_length,
         compact_empty_blocks: config.compact_empty_blocks,
         preserve_single_item_blocks: config.preserve_single_item_blocks,
+        break_boolean_operators: config.break_boolean_operators,
         previous_index: -1,
         source_newlines: 0,
         square_depth: 0,
@@ -407,23 +414,77 @@ fn write_token(w: Writer&, tokens: lexer::Token[:], i: i64, marks: bool[:]) {
     write_raw(w, token.text);
 }
 
+fn emit_boolean_operand(
+    w: Writer&,
+    tokens: lexer::Token[:],
+    start: i64,
+    end: i64,
+    marks: bool[:]
+) {
+    for j in start..end {
+        if tokens[j].kind == lexer::NEWLINE {
+            continue;
+        }
+        w.source_newlines = 0;
+        write_token(w, tokens, j, marks);
+        w.previous_index = j;
+    }
+}
+
+fn try_format_boolean_chain(w: Writer&, tokens: lexer::Token[:], start: i64, marks: bool[:]) -> i64 {
+    if !can_start_boolean_chain(w, tokens, start) {
+        return -1;
+    }
+    let chain = scan_boolean_chain(tokens, start, tokens.len, marks);
+    if !chain.valid || !boolean_chain_overflows(w, tokens, start, chain, marks) {
+        return -1;
+    }
+    var seg_start = start;
+    for k in chain.op_count {
+        let op_idx = chain.ops[k];
+        emit_boolean_operand(w, tokens, seg_start, op_idx, marks);
+        if w.break_boolean_operators == BOOL_BREAK_BEFORE {
+            newline(w);
+            w.extra_indent = true;
+            write_token(w, tokens, op_idx, marks);
+            w.previous_index = op_idx;
+        } else {
+            write_token(w, tokens, op_idx, marks);
+            w.previous_index = op_idx;
+            newline(w);
+            w.extra_indent = true;
+        }
+        seg_start = op_idx + 1;
+    }
+    emit_boolean_operand(w, tokens, seg_start, chain.end, marks);
+    return chain.end;
+}
+
 fn format_source(source: const u8[:], config: FormatConfig) -> u8[>..] {
     let import_source = format_imports(source);
     let tokens = lexer::lex(import_source);
     let marks = generic_angles(tokens);
     let function_breaks = function_declaration_breaks(tokens);
     var w = writer(config);
-    for i in tokens.len {
+    var i: i64 = 0;
+    while i < tokens.len {
         if function_breaks[i] {
             blank_line(w);
         }
         if tokens[i].kind == lexer::NEWLINE {
             write_source_newline(w, tokens, i, marks);
+            i += 1;
             continue;
         }
         w.source_newlines = 0;
+        let next_i = try_format_boolean_chain(w, tokens, i, marks);
+        if next_i >= 0 {
+            i = next_i;
+            continue;
+        }
         write_token(w, tokens, i, marks);
         w.previous_index = i;
+        i += 1;
     }
     if config.final_newline && w.output.len > 0 && w.output[w.output.len - 1] != '\n' {
         w.output.push('\n');

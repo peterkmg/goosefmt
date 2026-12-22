@@ -35,6 +35,7 @@ indent_width = 4
 final_newline = true
 compact_empty_blocks = false
 preserve_single_item_blocks = false
+break_boolean_operators = "preserve"
 
 [lint]
 max_line_length = 120
@@ -98,6 +99,11 @@ Set `compact_empty_blocks = true` to write empty brace pairs as `{}`. Set
 `preserve_single_item_blocks = true` to keep a code block with one statement or expression on
 one line when it is already written that way. This setting preserves line breaks in multiline
 bodies. Both settings default to `false` and can be enabled independently.
+
+Set `break_boolean_operators = "before"` (or `true`) to split boolean `&&` / `||` expressions
+that exceed `max_line_length` onto continuation lines with each operator leading the next line,
+or `"after"` to keep each operator at the end of the preceding line. The default `"preserve"`
+leaves existing line breaks unchanged.
 
 `G014` counts physical lines from the opening body brace through the closing brace, including
 comments and blank lines. `G017` is a local, syntax-based warning: it tracks direct pool-result

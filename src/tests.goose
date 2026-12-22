@@ -145,6 +145,73 @@ fn test_block_styles() {
     expect_format("fn f(){let values=[0;4];}", "fn f() { let values = [0; 4]; }\n", false, true);
 }
 
+fn test_boolean_operator_wrapping() {
+    let before_cfg = formatter::FormatConfig {
+        indent_width: 2,
+        final_newline: true,
+        preserve_single_item_blocks: true,
+        max_line_length: 80,
+        break_boolean_operators: formatter::BOOL_BREAK_BEFORE,
+    };
+    let expected = "fn same(fd: i32, path: const u8[:]) -> bool {\n  return linux::fstat(fd, file) == 0\n    && linux::fstatat(linux::AT_FDCWD, path[0], 0, link) == 0\n    && file.inode == link.inode\n    && file.device == link.device;\n}\n";
+    let actual = formatter::format_source(
+        "fn same(fd: i32, path: const u8[:]) -> bool {\n  return linux::fstat(fd, file) == 0 && linux::fstatat(linux::AT_FDCWD, path[0], 0, link) == 0 && file.inode == link.inode && file.device == link.device;\n}\n",
+        before_cfg
+    );
+    assert(actual == expected);
+    assert(formatter::format_source(actual, before_cfg) == actual);
+    var two_space = config::defaults();
+    two_space.indent_width = 2;
+    assert(count_rule(actual, 1, two_space) == 0);
+
+    let guard_expected = "fn prepare(b: Nested&, cfg: Config) -> bool {\n  guard !b.open\n    && b.parent_fd < 0\n    && cfg.display.len > 0\n    && cfg.offscreen_width == 0 else { return false; }\n  return true;\n}\n";
+    let guard_actual = formatter::format_source(
+        "fn prepare(b: Nested&, cfg: Config) -> bool {\n  guard !b.open && b.parent_fd < 0 && cfg.display.len > 0 &&\n    cfg.offscreen_width == 0 else { return false; }\n  return true;\n}\n",
+        before_cfg
+    );
+    assert(guard_actual == guard_expected);
+    assert(formatter::format_source(guard_actual, before_cfg) == guard_actual);
+    assert(count_rule(guard_actual, 1, two_space) == 0);
+
+    let short_line = "fn ok(a: bool, b: bool) -> bool {\n  return a && b;\n}\n";
+    assert(formatter::format_source(short_line, before_cfg) == short_line);
+
+    let nested_group = "fn check() -> bool {\n  return first_long_condition(alpha)\n    && (second_cond(beta) || third_cond(gamma))\n    && fourth_long_condition(delta);\n}\n";
+    let nested_actual = formatter::format_source(
+        "fn check() -> bool {\n  return first_long_condition(alpha) && (second_cond(beta) || third_cond(gamma)) && fourth_long_condition(delta);\n}\n",
+        before_cfg
+    );
+    assert(nested_actual == nested_group);
+    assert(formatter::format_source(nested_actual, before_cfg) == nested_actual);
+
+    let after_cfg = formatter::FormatConfig {
+        indent_width: 4,
+        final_newline: true,
+        max_line_length: 60,
+        break_boolean_operators: formatter::BOOL_BREAK_AFTER,
+    };
+    let after_expected = "fn f() -> bool {\n    return first_very_long_check(a) &&\n        second_very_long_check(b) ||\n        third_very_long_check(c);\n}\n";
+    let after_actual = formatter::format_source(
+        "fn f() -> bool {\n    return first_very_long_check(a) && second_very_long_check(b) || third_very_long_check(c);\n}\n",
+        after_cfg
+    );
+    assert(after_actual == after_expected);
+    assert(formatter::format_source(after_actual, after_cfg) == after_actual);
+    expect_rule(after_actual, 1, 0);
+
+    var options = config::defaults();
+    assert(options.break_boolean_operators == config::BOOL_BREAK_PRESERVE);
+    assert(config::set_boolean_break_mode(options, "format", "break_boolean_operators", "\"before\"") == "");
+    assert(options.break_boolean_operators == config::BOOL_BREAK_BEFORE);
+    assert(config::set_boolean_break_mode(options, "format", "break_boolean_operators", "after") == "");
+    assert(options.break_boolean_operators == config::BOOL_BREAK_AFTER);
+    assert(config::set_boolean(options, "format", "break_boolean_operators", "true") == "");
+    assert(options.break_boolean_operators == config::BOOL_BREAK_BEFORE);
+    assert(config::set_boolean(options, "format", "break_boolean_operators", "false") == "");
+    assert(options.break_boolean_operators == config::BOOL_BREAK_PRESERVE);
+    assert(config::set_boolean_break_mode(options, "format", "break_boolean_operators", "\"bogus\"").len > 0);
+}
+
 fn test_operator_continuations() {
     let expected = "fn f() -> bool {\n    return a &&\n        b &&\n        (c || d);\n}\n";
     expect_format("fn f()->bool{\nreturn a&&\nb&&\n(c||d);\n}", expected);
@@ -393,6 +460,7 @@ fn main() {
     test_braces_in_arguments();
     test_continued_block_headers();
     test_block_styles();
+    test_boolean_operator_wrapping();
     test_operator_continuations();
     test_references_and_angles();
     test_modifiers();
