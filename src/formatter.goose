@@ -3,6 +3,7 @@ namespace formatter;
 
 import formatter_imports;
 import formatter_rules;
+import formatter_structs;
 import lexer;
 
 struct FormatConfig {
@@ -10,14 +11,19 @@ struct FormatConfig {
     final_newline: bool,
     compact_empty_blocks: bool = false,
     preserve_single_item_blocks: bool = false,
+    inline_struct_literals: bool = false,
+    max_line_length: i64 = 120,
 }
 
 struct Writer {
     line_indent: i64,
     nesting: Indentation,
     indent_width: i64,
+    max_line_length: i64,
     compact_empty_blocks: bool,
     preserve_single_item_blocks: bool,
+    inline_struct_literals: bool,
+    inline_struct_depth: i64,
     previous_index: i64,
     source_newlines: i64,
     square_depth: i64,
@@ -37,8 +43,11 @@ fn writer(config: FormatConfig) -> Writer {
         line_indent: 0,
         nesting: Indentation {},
         indent_width: config.indent_width,
+        max_line_length: config.max_line_length,
         compact_empty_blocks: config.compact_empty_blocks,
         preserve_single_item_blocks: config.preserve_single_item_blocks,
+        inline_struct_literals: config.inline_struct_literals,
+        inline_struct_depth: 0,
         previous_index: -1,
         source_newlines: 0,
         square_depth: 0,
@@ -166,7 +175,9 @@ fn in_generic_arguments(w: Writer&, index: i64) -> bool {
 }
 
 fn in_inline_block(w: Writer&) -> bool {
-    return w.nesting.count > 0 && w.block_contexts[w.nesting.count - 1] == BLOCK_INLINE;
+    return w.nesting.count > 0
+        && (w.block_contexts[w.nesting.count - 1] == BLOCK_INLINE
+            || w.block_contexts[w.nesting.count - 1] == BLOCK_INLINE_STRUCT);
 }
 
 fn continues_after_brace(text: const u8[:]) -> bool {
@@ -228,7 +239,7 @@ fn write_source_newline(w: Writer&, tokens: lexer::Token[:], i: i64, generic: bo
     }
 }
 
-fn write_brace(w: Writer&, tokens: lexer::Token[:], i: i64) -> bool {
+fn write_brace(w: Writer&, tokens: lexer::Token[:], i: i64, marks: bool[:]) -> bool {
     let token = tokens[i];
     if token.text == "{" && token.kind == lexer::PUNCTUATION {
         if !w.line_start {
@@ -236,12 +247,15 @@ fn write_brace(w: Writer&, tokens: lexer::Token[:], i: i64) -> bool {
         }
         write_char(w, '{');
         var context = block_context(tokens, i);
-        if w.preserve_single_item_blocks && context == BLOCK_STATEMENT
+        if inline_struct_literal_fits(w, tokens, i, marks) {
+            context = BLOCK_INLINE_STRUCT;
+            w.inline_struct_depth += 1;
+        } else if w.preserve_single_item_blocks && context == BLOCK_STATEMENT
             && inline_block_end(tokens, i, w.compact_empty_blocks) > i + 1 {
             context = BLOCK_INLINE;
         }
         push_delimiter(w, '{', context);
-        if context == BLOCK_INLINE {
+        if context == BLOCK_INLINE || context == BLOCK_INLINE_STRUCT {
             space(w);
         } else {
             newline(w);
@@ -250,6 +264,8 @@ fn write_brace(w: Writer&, tokens: lexer::Token[:], i: i64) -> bool {
     }
 
     if token.text == "}" && token.kind == lexer::PUNCTUATION {
+        let closing_inline_struct = w.nesting.count > 0
+            && w.block_contexts[w.nesting.count - 1] == BLOCK_INLINE_STRUCT;
         let previous = w.previous_index;
         if w.compact_empty_blocks && previous >= 0
             && tokens[previous].kind == lexer::PUNCTUATION && tokens[previous].text == "{" {
@@ -264,6 +280,9 @@ fn write_brace(w: Writer&, tokens: lexer::Token[:], i: i64) -> bool {
         }
         write_char(w, '}');
         advance_indentation(w.nesting, '}', w.line_indent);
+        if closing_inline_struct && w.inline_struct_depth > 0 {
+            w.inline_struct_depth -= 1;
+        }
         let next = next_significant(tokens, i + 1);
         let closes_inline_parent = next < tokens.len && tokens[next].text == "}" && in_inline_block(w);
         if !has_trailing_comment(tokens, i) && (next >= tokens.len
@@ -364,7 +383,7 @@ fn write_token(w: Writer&, tokens: lexer::Token[:], i: i64, marks: bool[:]) {
     if !w.line_start && w.previous_index >= 0 && requires_token_gap(tokens, w.previous_index, i) {
         space(w);
     }
-    if write_brace(w, tokens, i) || write_delimiter(w, tokens, i, marks)
+    if write_brace(w, tokens, i, marks) || write_delimiter(w, tokens, i, marks)
         || write_separator(w, tokens, i) {
         return;
     }
@@ -418,7 +437,9 @@ fn format_source(source: const u8[:], config: FormatConfig) -> u8[>..] {
             blank_line(w);
         }
         if tokens[i].kind == lexer::NEWLINE {
-            write_source_newline(w, tokens, i, marks);
+            if w.inline_struct_depth == 0 {
+                write_source_newline(w, tokens, i, marks);
+            }
             continue;
         }
         w.source_newlines = 0;

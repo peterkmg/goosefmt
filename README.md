@@ -35,6 +35,7 @@ indent_width = 4
 final_newline = true
 compact_empty_blocks = false
 preserve_single_item_blocks = false
+inline_struct_literals = false
 
 [lint]
 max_line_length = 120
@@ -97,7 +98,9 @@ four-space indentation, and preserves literal contents.
 Set `compact_empty_blocks = true` to write empty brace pairs as `{}`. Set
 `preserve_single_item_blocks = true` to keep a code block with one statement or expression on
 one line when it is already written that way. This setting preserves line breaks in multiline
-bodies. Both settings default to `false` and can be enabled independently.
+bodies. Set `inline_struct_literals = true` to keep nonempty struct and variant literals on one
+line when they fit within `max_line_length` and contain no comments, multiline literals, or
+trailing commas. All three settings default to `false` and can be enabled independently.
 
 `G014` counts physical lines from the opening body brace through the closing brace, including
 comments and blank lines. `G017` is a local, syntax-based warning: it tracks direct pool-result
