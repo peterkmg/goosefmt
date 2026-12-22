@@ -145,6 +145,67 @@ fn test_block_styles() {
     expect_format("fn f(){let values=[0;4];}", "fn f() { let values = [0; 4]; }\n", false, true);
 }
 
+fn test_inline_struct_literals() {
+    let cfg = formatter::FormatConfig {
+        indent_width: 4,
+        final_newline: true,
+        compact_empty_blocks: true,
+        inline_struct_literals: true,
+        max_line_length: 65,
+    };
+    let single = "fn f() -> render::Acquisition {\n    return render::Acquisition { index: link.index, .. };\n}\n";
+    let actual = formatter::format_source(
+        "fn f() -> render::Acquisition {\n    return render::Acquisition {\n        index: link.index,\n        ..\n    };\n}\n",
+        cfg
+    );
+    assert(actual == single);
+    assert(formatter::format_source(actual, cfg) == actual);
+    expect_rule(actual, 1, 0);
+
+    let shorthand = "fn f() {\n    return DisplaySync { callback }, true;\n}\n";
+    let shorthand_actual = formatter::format_source(
+        "fn f() {\n    return DisplaySync {\n        callback\n    }, true;\n}\n",
+        cfg
+    );
+    assert(shorthand_actual == shorthand);
+    assert(formatter::format_source(shorthand_actual, cfg) == shorthand_actual);
+
+    let match_arm = "fn f(x: i32) {\n    match x {\n        0 => render::Acquisition { index: 0, .. },\n        _ => render::Acquisition {}\n    }\n}\n";
+    let match_actual = formatter::format_source(
+        "fn f(x: i32) {\n    match x {\n        0 => render::Acquisition {\n            index: 0,\n            ..\n        },\n        _ => render::Acquisition {}\n    }\n}\n",
+        cfg
+    );
+    assert(match_actual == match_arm);
+    assert(formatter::format_source(match_actual, cfg) == match_actual);
+
+    let overflow = "fn f() -> render::Acquisition {\n    return render::Acquisition {\n        first_very_long_field: first_value,\n        second_very_long_field: second_value,\n        ..\n    };\n}\n";
+    let overflow_actual = formatter::format_source(
+        "fn f() -> render::Acquisition {\n    return render::Acquisition { first_very_long_field: first_value, second_very_long_field: second_value, .. };\n}\n",
+        cfg
+    );
+    assert(overflow_actual == overflow);
+    assert(formatter::format_source(overflow_actual, cfg) == overflow_actual);
+
+    let trailing = "fn f() {\n    let p = Pair {\n        a: 1,\n        b: 2,\n    };\n}\n";
+    assert(formatter::format_source(trailing, cfg) == trailing);
+
+    let decl = "struct Pair {\n    a: i32,\n    b: i32\n}\n";
+    assert(formatter::format_source("struct Pair{a:i32,b:i32}", cfg) == decl);
+
+    let nested = "fn f() {\n    let c = Client {\n        meta: Meta { fd: fd },\n        very_long_status_flag_field: true\n    };\n}\n";
+    let nested_actual = formatter::format_source(
+        "fn f() {\n    let c = Client { meta: Meta { fd: fd }, very_long_status_flag_field: true };\n}\n",
+        cfg
+    );
+    assert(nested_actual == nested);
+    assert(formatter::format_source(nested_actual, cfg) == nested_actual);
+
+    var options = config::defaults();
+    assert(!options.inline_struct_literals);
+    assert(config::set_boolean(options, "format", "inline_struct_literals", "true") == "");
+    assert(options.inline_struct_literals);
+}
+
 fn test_operator_continuations() {
     let expected = "fn f() -> bool {\n    return a &&\n        b &&\n        (c || d);\n}\n";
     expect_format("fn f()->bool{\nreturn a&&\nb&&\n(c||d);\n}", expected);
@@ -559,6 +620,7 @@ fn main() {
     test_braces_in_arguments();
     test_continued_block_headers();
     test_block_styles();
+    test_inline_struct_literals();
     test_operator_continuations();
     test_references_and_angles();
     test_modifiers();

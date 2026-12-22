@@ -19,6 +19,7 @@ struct Options {
     final_newline: bool,
     compact_empty_blocks: bool = false,
     preserve_single_item_blocks: bool = false,
+    inline_struct_literals: bool = false,
     bin_pack_parameters: i32 = PACK_BIN_PACK,
     bin_pack_parameters_max: i64 = 4,
     bin_pack_arguments: i32 = PACK_BIN_PACK,
@@ -180,6 +181,10 @@ fn set_boolean(options: Options&, section: const u8[:], key: const u8[:], value:
     }
     if section == "format" && key == "preserve_single_item_blocks" {
         options.preserve_single_item_blocks = enabled;
+        return "";
+    }
+    if section == "format" && key == "inline_struct_literals" {
+        options.inline_struct_literals = enabled;
         return "";
     }
     if section == "format" && (key == "bin_pack_parameters" || key == "bin_pack_arguments") {

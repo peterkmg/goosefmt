@@ -36,6 +36,7 @@ max_line_length = 120
 final_newline = true
 compact_empty_blocks = false
 preserve_single_item_blocks = false
+inline_struct_literals = false
 bin_pack_parameters = "bin_pack"
 bin_pack_parameters_max = 4
 bin_pack_arguments = "bin_pack"
@@ -102,7 +103,9 @@ four-space indentation, and preserves literal contents.
 Set `compact_empty_blocks = true` to write empty brace pairs as `{}`. Set
 `preserve_single_item_blocks = true` to keep a code block with one statement or expression on
 one line when it is already written that way. This setting preserves line breaks in multiline
-bodies. Both settings default to `false` and can be enabled independently.
+bodies. Set `inline_struct_literals = true` to keep nonempty struct and variant literals on one
+line when they fit within `max_line_length` and contain no comments, multiline literals, or
+trailing commas. All three settings default to `false` and can be enabled independently.
 
 `bin_pack_parameters` and `bin_pack_arguments` control wrapping for function parameter lists and
 function call argument lists (default `"bin_pack"`), using `max_line_length` as the line budget
