@@ -1,6 +1,7 @@
 // Goose source formatter.
 namespace formatter;
 
+import formatter_booleans;
 import formatter_imports;
 import formatter_lists;
 import formatter_rules;
@@ -14,6 +15,7 @@ struct FormatConfig {
     preserve_single_item_blocks: bool = false,
     inline_struct_literals: bool = false,
     max_line_length: i64 = 120,
+    break_boolean_operators: i32 = BOOL_BREAK_PRESERVE,
     bin_pack_parameters: i32 = PACK_BIN_PACK,
     bin_pack_parameters_max: i64 = 4,
     bin_pack_arguments: i32 = PACK_BIN_PACK,
@@ -35,6 +37,7 @@ struct Writer {
     preserve_single_item_blocks: bool,
     inline_struct_literals: bool,
     inline_struct_depth: i64,
+    break_boolean_operators: i32,
     bin_pack_parameters: i32,
     bin_pack_parameters_max: i64,
     bin_pack_arguments: i32,
@@ -64,6 +67,7 @@ fn writer(config: FormatConfig) -> Writer {
         preserve_single_item_blocks: config.preserve_single_item_blocks,
         inline_struct_literals: config.inline_struct_literals,
         inline_struct_depth: 0,
+        break_boolean_operators: config.break_boolean_operators,
         bin_pack_parameters: config.bin_pack_parameters,
         bin_pack_parameters_max: config.bin_pack_parameters_max,
         bin_pack_arguments: config.bin_pack_arguments,
@@ -465,6 +469,64 @@ fn write_token(w: Writer&, tokens: lexer::Token[:], i: i64, marks: bool[:]) {
     write_raw(w, token.text);
 }
 
+fn trim_operand_bounds(tokens: lexer::Token[:], start: i64, end: i64) -> i64, i64 {
+    var first = start;
+    while first < end && tokens[first].kind == lexer::NEWLINE {
+        first += 1;
+    }
+    var last = end;
+    while last > first && tokens[last - 1].kind == lexer::NEWLINE {
+        last -= 1;
+    }
+    return first, last;
+}
+
+recursive fn try_format_boolean_chain(
+    w: Writer&,
+    tokens: lexer::Token[:],
+    marks: bool[:],
+    function_breaks: bool[:],
+    stack: ListStack&,
+    span: RangeSpan
+) -> i64 {
+    let start = span.start;
+    if !can_start_boolean_chain(w, tokens, start) {
+        return -1;
+    }
+    let chain = scan_boolean_chain(tokens, start, span.end, marks);
+    if !chain.valid || !boolean_chain_overflows(w, tokens, start, chain, marks) {
+        return -1;
+    }
+    var seg_start = start;
+    for k in chain.op_count {
+        let op_idx = chain.ops[k];
+        let first, last = trim_operand_bounds(tokens, seg_start, op_idx);
+        let op_stop = if w.break_boolean_operators == BOOL_BREAK_BEFORE {
+            last - 1
+        } else {
+            op_idx
+        };
+        let seg_span = RangeSpan { start: first, end: last, enclosing_stop: op_stop };
+        format_tokens_range(w, tokens, marks, function_breaks, stack, seg_span);
+        if w.break_boolean_operators == BOOL_BREAK_BEFORE {
+            newline(w);
+            w.extra_indent = true;
+            write_token(w, tokens, op_idx, marks);
+            w.previous_index = op_idx;
+        } else {
+            write_token(w, tokens, op_idx, marks);
+            w.previous_index = op_idx;
+            newline(w);
+            w.extra_indent = true;
+        }
+        seg_start = op_idx + 1;
+    }
+    let first, last = trim_operand_bounds(tokens, seg_start, chain.end);
+    let tail_span = RangeSpan { start: first, end: last, enclosing_stop: span.enclosing_stop };
+    format_tokens_range(w, tokens, marks, function_breaks, stack, tail_span);
+    return chain.end;
+}
+
 recursive fn format_tokens_range(
     w: Writer&,
     tokens: lexer::Token[:],
@@ -486,13 +548,20 @@ recursive fn format_tokens_range(
             continue;
         }
         w.source_newlines = 0;
-        if !w.force_flat && w.inline_struct_depth == 0 && tokens[i].kind == lexer::PUNCTUATION
-            && tokens[i].text == "(" {
-            let list_span = RangeSpan { start: i, end: span.end, enclosing_stop: span.enclosing_stop };
-            let next_i = try_format_paren_list(w, tokens, marks, function_breaks, stack, list_span);
-            if next_i >= 0 {
-                i = next_i;
+        if !w.force_flat && w.inline_struct_depth == 0 {
+            let bool_span = RangeSpan { start: i, end: span.end, enclosing_stop: span.enclosing_stop };
+            let bool_next = try_format_boolean_chain(w, tokens, marks, function_breaks, stack, bool_span);
+            if bool_next >= 0 {
+                i = bool_next;
                 continue;
+            }
+            if tokens[i].kind == lexer::PUNCTUATION && tokens[i].text == "(" {
+                let list_span = RangeSpan { start: i, end: span.end, enclosing_stop: span.enclosing_stop };
+                let next_i = try_format_paren_list(w, tokens, marks, function_breaks, stack, list_span);
+                if next_i >= 0 {
+                    i = next_i;
+                    continue;
+                }
             }
         }
         write_token(w, tokens, i, marks);

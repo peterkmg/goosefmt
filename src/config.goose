@@ -9,6 +9,10 @@ let PACK_BIN_PACK: i32 = 1;
 let PACK_ONE_PER_LINE: i32 = 2;
 let PACK_ALWAYS_ONE_PER_LINE: i32 = 3;
 
+let BOOL_BREAK_PRESERVE: i32 = 0;
+let BOOL_BREAK_BEFORE: i32 = 1;
+let BOOL_BREAK_AFTER: i32 = 2;
+
 struct Options {
     indent_width: i64,
     max_line_length: i64,
@@ -20,6 +24,7 @@ struct Options {
     compact_empty_blocks: bool = false,
     preserve_single_item_blocks: bool = false,
     inline_struct_literals: bool = false,
+    break_boolean_operators: i32 = BOOL_BREAK_PRESERVE,
     bin_pack_parameters: i32 = PACK_BIN_PACK,
     bin_pack_parameters_max: i64 = 4,
     bin_pack_arguments: i32 = PACK_BIN_PACK,
@@ -115,6 +120,42 @@ fn set_pack_mode(options: Options&, section: const u8[:], key: const u8[:], valu
     return "unknown setting";
 }
 
+fn parse_boolean_break_mode(raw: const u8[:]) -> i32, bool {
+    var value = raw;
+    if value.len >= 2
+        && ((value[0] == '"' && value[value.len - 1] == '"')
+            || (value[0] == '\'' && value[value.len - 1] == '\'')) {
+        value = value[1..value.len - 1];
+    }
+    if value == "false" || value == "preserve" || value == "Preserve" {
+        return BOOL_BREAK_PRESERVE, true;
+    }
+    if value == "true" || value == "before" || value == "Before" {
+        return BOOL_BREAK_BEFORE, true;
+    }
+    if value == "after" || value == "After" {
+        return BOOL_BREAK_AFTER, true;
+    }
+    return BOOL_BREAK_PRESERVE, false;
+}
+
+fn set_boolean_break_mode(
+    options: Options&,
+    section: const u8[:],
+    key: const u8[:],
+    value: const u8[:]
+) -> const u8[:] {
+    if section != "format" || key != "break_boolean_operators" {
+        return "unknown setting";
+    }
+    let mode, ok = parse_boolean_break_mode(value);
+    if !ok {
+        return "expected preserve, before, after, true, or false";
+    }
+    options.break_boolean_operators = mode;
+    return "";
+}
+
 fn set_integer(options: Options&, section: const u8[:], key: const u8[:], value: const u8[:]) -> const u8[:] {
     let parsed,
     ok = parse_int(value);
@@ -186,6 +227,9 @@ fn set_boolean(options: Options&, section: const u8[:], key: const u8[:], value:
     if section == "format" && key == "inline_struct_literals" {
         options.inline_struct_literals = enabled;
         return "";
+    }
+    if section == "format" && key == "break_boolean_operators" {
+        return set_boolean_break_mode(options, section, key, value);
     }
     if section == "format" && (key == "bin_pack_parameters" || key == "bin_pack_arguments") {
         return set_pack_mode(options, section, key, value);
@@ -317,6 +361,8 @@ fn load(path: const u8[:]) -> Options, const u8[:] {
         var error: const u8[:] = "";
         if section == "format" && (key == "bin_pack_parameters" || key == "bin_pack_arguments") {
             error = set_pack_mode(options, section, key, value);
+        } else if section == "format" && key == "break_boolean_operators" {
+            error = set_boolean_break_mode(options, section, key, value);
         } else if value == "true" || value == "false" {
             error = set_boolean(options, section, key, value);
         } else {

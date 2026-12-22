@@ -37,6 +37,7 @@ final_newline = true
 compact_empty_blocks = false
 preserve_single_item_blocks = false
 inline_struct_literals = false
+break_boolean_operators = "preserve"
 bin_pack_parameters = "bin_pack"
 bin_pack_parameters_max = 4
 bin_pack_arguments = "bin_pack"
@@ -120,6 +121,11 @@ and block-style parentheses (breaking after `(` and placing `)` on its own line 
 
 Lists containing comments or multiline brace blocks preserve their source line breaks. Trailing
 commas are preserved and keep the list multiline.
+
+Set `break_boolean_operators = "before"` (or `true`) to split boolean `&&` / `||` expressions
+that exceed `max_line_length` onto continuation lines with each operator leading the next line,
+or `"after"` to keep each operator at the end of the preceding line. The default `"preserve"`
+leaves existing line breaks unchanged.
 
 `G014` counts physical lines from the opening body brace through the closing brace, including
 comments and blank lines. `G017` is a local, syntax-based warning: it tracks direct pool-result
