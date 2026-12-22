@@ -149,12 +149,30 @@ fn continuation_operator(tokens: lexer::Token[:], index: i64, generic: bool[:], 
         && !(tokens[index].text == "&" && is_type_reference(tokens, index));
 }
 
+fn member_continuation(tokens: lexer::Token[:], index: i64) -> bool {
+    if index < 0 || tokens[index].kind != lexer::PUNCTUATION || tokens[index].text != "." {
+        return false;
+    }
+    let before = previous_significant(tokens, index);
+    if before < 0 {
+        return false;
+    }
+    let prev = tokens[before];
+    return prev.text == ")" || prev.text == "]" || prev.text == "}"
+        || prev.kind == lexer::NUMBER || prev.kind == lexer::STRING
+        || prev.kind == lexer::CHARACTER
+        || (prev.kind == lexer::IDENT && prev.text != "import");
+}
+
 fn operator_continuation(tokens: lexer::Token[:], first: i64, generic: bool[:], squares: i64) -> bool {
     if first >= tokens.len || tokens[first].kind == lexer::NEWLINE {
         return false;
     }
+    let previous = previous_significant(tokens, first);
     return continuation_operator(tokens, first, generic, squares)
-        || continuation_operator(tokens, previous_significant(tokens, first), generic, squares);
+        || continuation_operator(tokens, previous, generic, squares)
+        || member_continuation(tokens, first)
+        || member_continuation(tokens, previous);
 }
 
 fn function_declaration_breaks(tokens: lexer::Token[:]) -> bool[>..] {

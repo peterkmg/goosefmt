@@ -152,6 +152,16 @@ fn test_operator_continuations() {
     expect_rule("fn f() -> bool {\n    return a &&\n    b;\n}\n", 1, 1);
     expect_fragment("fn f(){\nreturn first || // keep\nsecond;\n}", "first || // keep\n        second;");
     expect_fragment("fn f(){\nreturn a +\nb;\n}", "a +\n        b;");
+
+    let chain = "fn f() {\n    it.uint(\"family\", device.family)\n        .int(\"format\", config.format)\n        .uint(\"width\", config.width)\n        .uint(\"height\", config.height)\n        .uint(\"images\", count);\n}\n";
+    expect_format("fn f(){\nit.uint(\"family\",device.family)\n.int(\"format\",config.format)\n.uint(\"width\",config.width)\n.uint(\"height\",config.height)\n.uint(\"images\",count);\n}", chain);
+    expect_rule(chain, 1, 0);
+    expect_rule("fn f() {\n    it.uint(\"family\", device.family)\n    .int(\"format\", config.format);\n}\n", 1, 1);
+
+    let trailing_dot = "fn f() {\n    let x = value.\n        field.\n        method();\n}\n";
+    expect_format("fn f(){\nlet x=value.\nfield.\nmethod();\n}", trailing_dot);
+    expect_rule(trailing_dot, 1, 0);
+    expect_fragment("fn f(){\nitems[0]\n.method();\n}", "items[0]\n        .method();");
 }
 
 fn test_references_and_angles() {
