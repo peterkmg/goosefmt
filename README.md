@@ -37,6 +37,7 @@ final_newline = true
 compact_empty_blocks = false
 preserve_single_item_blocks = false
 inline_struct_literals = false
+consistent_branch_braces = false
 break_boolean_operators = "preserve"
 bin_pack_parameters = "bin_pack"
 bin_pack_parameters_max = 4
@@ -108,7 +109,10 @@ Set `compact_empty_blocks = true` to write empty brace pairs as `{}`. Set
 one line when it is already written that way. This setting preserves line breaks in multiline
 bodies. Set `inline_struct_literals = true` to keep nonempty struct and variant literals on one
 line when they fit within `max_line_length` and contain no comments, multiline literals, or
-trailing commas. All three settings default to `false` and can be enabled independently.
+trailing commas. Set `consistent_branch_braces = true` under `[format]` to wrap braceless `match`
+arms in `{ ... }` whenever another arm in the same `match` uses a block (single-line arms stay on
+one line when `preserve_single_item_blocks = true`). All four settings default to `false` and can
+be enabled independently.
 
 `bin_pack_parameters` and `bin_pack_arguments` control wrapping for function parameter lists and
 function call argument lists (default `"bin_pack"`), using `max_line_length` as the line budget

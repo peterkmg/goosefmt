@@ -24,6 +24,7 @@ struct Options {
     compact_empty_blocks: bool = false,
     preserve_single_item_blocks: bool = false,
     inline_struct_literals: bool = false,
+    consistent_branch_braces: bool = false,
     break_boolean_operators: i32 = BOOL_BREAK_PRESERVE,
     bin_pack_parameters: i32 = PACK_BIN_PACK,
     bin_pack_parameters_max: i64 = 4,
@@ -227,6 +228,10 @@ fn set_boolean(options: Options&, section: const u8[:], key: const u8[:], value:
     }
     if section == "format" && key == "inline_struct_literals" {
         options.inline_struct_literals = enabled;
+        return "";
+    }
+    if section == "format" && key == "consistent_branch_braces" {
+        options.consistent_branch_braces = enabled;
         return "";
     }
     if section == "format" && key == "break_boolean_operators" {

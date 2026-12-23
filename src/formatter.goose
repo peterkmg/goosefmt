@@ -2,6 +2,7 @@
 namespace formatter;
 
 import formatter_booleans;
+import formatter_braces;
 import formatter_imports;
 import formatter_lists;
 import formatter_rules;
@@ -14,6 +15,7 @@ struct FormatConfig {
     compact_empty_blocks: bool = false,
     preserve_single_item_blocks: bool = false,
     inline_struct_literals: bool = false,
+    consistent_branch_braces: bool = false,
     max_line_length: i64 = 120,
     break_boolean_operators: i32 = BOOL_BREAK_PRESERVE,
     bin_pack_parameters: i32 = PACK_BIN_PACK,
@@ -572,7 +574,17 @@ recursive fn format_tokens_range(
 
 fn format_source(source: const u8[:], config: FormatConfig) -> u8[>..] {
     let import_source = format_imports(source);
-    let tokens = lexer::lex(import_source);
+    let braced_source: u8[>..] = if config.consistent_branch_braces {
+        format_match_braces(import_source)
+    } else {
+        []
+    };
+    let active_source: const u8[:] = if config.consistent_branch_braces {
+        braced_source
+    } else {
+        import_source
+    };
+    let tokens = lexer::lex(active_source);
     let marks = generic_angles(tokens);
     let function_breaks = function_declaration_breaks(tokens);
     var stack = ListStack {};
