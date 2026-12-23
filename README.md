@@ -35,6 +35,7 @@ indent_width = 4
 final_newline = true
 compact_empty_blocks = false
 preserve_single_item_blocks = false
+match_arm_blank_lines = 0
 
 [lint]
 max_line_length = 120
@@ -98,6 +99,11 @@ Set `compact_empty_blocks = true` to write empty brace pairs as `{}`. Set
 `preserve_single_item_blocks = true` to keep a code block with one statement or expression on
 one line when it is already written that way. This setting preserves line breaks in multiline
 bodies. Both settings default to `false` and can be enabled independently.
+
+`match_arm_blank_lines` controls blank lines between `match` arms (default `0`, which removes
+blank lines between arms while preserving blank lines inside arm bodies). Set it to a positive
+integer (`1`–`8`) to enforce that many blank lines between arms, or `"preserve"` to keep
+existing source blank lines.
 
 `G014` counts physical lines from the opening body brace through the closing brace, including
 comments and blank lines. `G017` is a local, syntax-based warning: it tracks direct pool-result

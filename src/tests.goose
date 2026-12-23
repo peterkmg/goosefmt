@@ -145,6 +145,44 @@ fn test_block_styles() {
     expect_format("fn f(){let values=[0;4];}", "fn f() { let values = [0; 4]; }\n", false, true);
 }
 
+fn test_match_arm_blank_lines() {
+    let source = "fn f(op: i32) {\n    match op {\n\n        1 => {\n            step1();\n\n            step2();\n        },\n\n        2 => {\n            step3();\n        },\n\n        _ => {\n            step4();\n        },\n\n    }\n}\n";
+    let compact = "fn f(op: i32) {\n    match op {\n        1 => {\n            step1();\n\n            step2();\n        },\n        2 => {\n            step3();\n        },\n        _ => {\n            step4();\n        },\n    }\n}\n";
+    expect_format(source, compact);
+
+    let one_cfg = formatter::FormatConfig {
+        indent_width: 4,
+        final_newline: true,
+        match_arm_blank_lines: 1,
+    };
+    let spaced = "fn f(op: i32) {\n    match op {\n        1 => {\n            step1();\n\n            step2();\n        },\n\n        2 => {\n            step3();\n        },\n\n        _ => {\n            step4();\n        },\n    }\n}\n";
+    let actual_one = formatter::format_source(compact, one_cfg);
+    assert(actual_one == spaced);
+    assert(formatter::format_source(actual_one, one_cfg) == spaced);
+
+    let comment_source = "fn f(x: i32) -> i32 {\n    match x {\n        0, 1 => 10, // first\n        _ => 20,\n    }\n}\n";
+    let comment_spaced = "fn f(x: i32) -> i32 {\n    match x {\n        0, 1 => 10, // first\n\n        _ => 20,\n    }\n}\n";
+    assert(formatter::format_source(comment_source, one_cfg) == comment_spaced);
+
+    let preserve_cfg = formatter::FormatConfig {
+        indent_width: 4,
+        final_newline: true,
+        match_arm_blank_lines: config::MATCH_ARM_BLANK_LINES_PRESERVE,
+    };
+    let preserved = "fn f(x: i32) -> i32 {\n    match x {\n        1 => 10,\n\n        2 => 20,\n        _ => 30,\n    }\n}\n";
+    assert(formatter::format_source(preserved, preserve_cfg) == preserved);
+
+    var options = config::defaults();
+    assert(options.match_arm_blank_lines == 0);
+    assert(config::set_match_arm_blank_lines(options, "format", "match_arm_blank_lines", "1") == "");
+    assert(options.match_arm_blank_lines == 1);
+    assert(config::set_match_arm_blank_lines(options, "format", "match_arm_blank_lines", "\"preserve\"") == "");
+    assert(options.match_arm_blank_lines == config::MATCH_ARM_BLANK_LINES_PRESERVE);
+    assert(config::set_match_arm_blank_lines(options, "format", "match_arm_blank_lines", "0") == "");
+    assert(options.match_arm_blank_lines == 0);
+    assert(config::set_match_arm_blank_lines(options, "format", "match_arm_blank_lines", "-1").len > 0);
+}
+
 fn test_operator_continuations() {
     let expected = "fn f() -> bool {\n    return a &&\n        b &&\n        (c || d);\n}\n";
     expect_format("fn f()->bool{\nreturn a&&\nb&&\n(c||d);\n}", expected);
@@ -393,6 +431,7 @@ fn main() {
     test_braces_in_arguments();
     test_continued_block_headers();
     test_block_styles();
+    test_match_arm_blank_lines();
     test_operator_continuations();
     test_references_and_angles();
     test_modifiers();

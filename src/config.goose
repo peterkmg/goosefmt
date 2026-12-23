@@ -4,6 +4,8 @@ namespace config;
 import os;
 import std;
 
+let MATCH_ARM_BLANK_LINES_PRESERVE: i64 = -1;
+
 struct Options {
     indent_width: i64,
     max_line_length: i64,
@@ -14,6 +16,7 @@ struct Options {
     final_newline: bool,
     compact_empty_blocks: bool = false,
     preserve_single_item_blocks: bool = false,
+    match_arm_blank_lines: i64 = 0,
     lint_indentation: bool,
     lint_spacing: bool,
     lint_statement_lines: bool,
@@ -64,7 +67,37 @@ fn defaults() -> Options {
     };
 }
 
+fn set_match_arm_blank_lines(
+    options: Options&,
+    section: const u8[:],
+    key: const u8[:],
+    raw: const u8[:]
+) -> const u8[:] {
+    if section != "format" || key != "match_arm_blank_lines" {
+        return "unknown setting";
+    }
+    var value = raw;
+    if value.len >= 2
+        && ((value[0] == '"' && value[value.len - 1] == '"')
+            || (value[0] == '\'' && value[value.len - 1] == '\'')) {
+        value = value[1..value.len - 1];
+    }
+    if value == "preserve" || value == "Preserve" {
+        options.match_arm_blank_lines = MATCH_ARM_BLANK_LINES_PRESERVE;
+        return "";
+    }
+    let parsed, ok = parse_int(value);
+    if !ok || parsed < 0 || parsed > 8 {
+        return "expected preserve or an integer between 0 and 8";
+    }
+    options.match_arm_blank_lines = parsed;
+    return "";
+}
+
 fn set_integer(options: Options&, section: const u8[:], key: const u8[:], value: const u8[:]) -> const u8[:] {
+    if section == "format" && key == "match_arm_blank_lines" {
+        return set_match_arm_blank_lines(options, section, key, value);
+    }
     let parsed,
     ok = parse_int(value);
     if !ok || parsed < 1 {
@@ -246,7 +279,9 @@ fn load(path: const u8[:]) -> Options, const u8[:] {
         let key = trim(line[0..equals]);
         let value = trim(line[equals + 1..]);
         var error: const u8[:] = "";
-        if value == "true" || value == "false" {
+        if section == "format" && key == "match_arm_blank_lines" {
+            error = set_match_arm_blank_lines(options, section, key, value);
+        } else if value == "true" || value == "false" {
             error = set_boolean(options, section, key, value);
         } else {
             error = set_integer(options, section, key, value);

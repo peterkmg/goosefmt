@@ -10,6 +10,7 @@ struct FormatConfig {
     final_newline: bool,
     compact_empty_blocks: bool = false,
     preserve_single_item_blocks: bool = false,
+    match_arm_blank_lines: i64 = 0,
 }
 
 struct Writer {
@@ -18,6 +19,7 @@ struct Writer {
     indent_width: i64,
     compact_empty_blocks: bool,
     preserve_single_item_blocks: bool,
+    match_arm_blank_lines: i64,
     previous_index: i64,
     source_newlines: i64,
     square_depth: i64,
@@ -25,6 +27,9 @@ struct Writer {
     generic_delimiter_count: i64,
     loop_binding_comma: i64,
     block_contexts: i32[256],
+    block_is_match: bool[256],
+    match_arm_seen_arrow: bool[256],
+    match_arm_pending_gap: bool[256],
     line_start: bool,
     pending_space: bool,
     extra_indent: bool,
@@ -39,6 +44,7 @@ fn writer(config: FormatConfig) -> Writer {
         indent_width: config.indent_width,
         compact_empty_blocks: config.compact_empty_blocks,
         preserve_single_item_blocks: config.preserve_single_item_blocks,
+        match_arm_blank_lines: config.match_arm_blank_lines,
         previous_index: -1,
         source_newlines: 0,
         square_depth: 0,
@@ -46,6 +52,9 @@ fn writer(config: FormatConfig) -> Writer {
         generic_delimiter_count: 0,
         loop_binding_comma: -1,
         block_contexts: [0; 256],
+        block_is_match: [false; 256],
+        match_arm_seen_arrow: [false; 256],
+        match_arm_pending_gap: [false; 256],
         line_start: true,
         pending_space: false,
         extra_indent: false,
@@ -119,11 +128,37 @@ fn blank_line(w: Writer&) {
     w.line_start = true;
 }
 
-fn push_delimiter(w: Writer&, delimiter: u8, context: i32) {
+fn push_delimiter(w: Writer&, delimiter: u8, context: i32, is_match: bool = false) {
     if w.nesting.count < w.block_contexts.len {
         w.block_contexts[w.nesting.count] = context;
+        w.block_is_match[w.nesting.count] = is_match;
+        w.match_arm_seen_arrow[w.nesting.count] = false;
+        w.match_arm_pending_gap[w.nesting.count] = false;
         let closing = closing_block_indent(w.nesting, context, w.line_indent, w.continued_line);
         advance_indentation(w.nesting, delimiter, w.line_indent, closing);
+    }
+}
+
+fn in_match_body(w: Writer&) -> bool {
+    return w.nesting.count > 0 && w.nesting.delimiters[w.nesting.count - 1] == '{'
+        && w.block_is_match[w.nesting.count - 1];
+}
+
+fn flush_match_arm_gap(w: Writer&, is_closing_brace: bool) {
+    if !in_match_body(w) || !w.line_start {
+        return;
+    }
+    let top = w.nesting.count - 1;
+    if !w.match_arm_pending_gap[top] {
+        return;
+    }
+    w.match_arm_pending_gap[top] = false;
+    if !is_closing_brace && w.match_arm_blank_lines > 0 && w.output.len > 0 {
+        newline(w);
+        for _ in w.match_arm_blank_lines {
+            w.output.push('\n');
+        }
+        w.line_start = true;
     }
 }
 
@@ -222,7 +257,9 @@ fn write_source_newline(w: Writer&, tokens: lexer::Token[:], i: i64, generic: bo
                 newline(w);
             }
         } else if w.source_newlines >= 2 {
-            blank_line(w);
+            if !(w.match_arm_blank_lines >= 0 && in_match_body(w)) {
+                blank_line(w);
+            }
         }
         w.extra_indent = operator_continuation(tokens, i + 1, generic, w.square_depth);
     }
@@ -236,11 +273,12 @@ fn write_brace(w: Writer&, tokens: lexer::Token[:], i: i64) -> bool {
         }
         write_char(w, '{');
         var context = block_context(tokens, i);
+        let match_block = is_match_block(tokens, i);
         if w.preserve_single_item_blocks && context == BLOCK_STATEMENT
             && inline_block_end(tokens, i, w.compact_empty_blocks) > i + 1 {
             context = BLOCK_INLINE;
         }
-        push_delimiter(w, '{', context);
+        push_delimiter(w, '{', context, match_block);
         if context == BLOCK_INLINE {
             space(w);
         } else {
@@ -265,6 +303,15 @@ fn write_brace(w: Writer&, tokens: lexer::Token[:], i: i64) -> bool {
         write_char(w, '}');
         advance_indentation(w.nesting, '}', w.line_indent);
         let next = next_significant(tokens, i + 1);
+        if in_match_body(w) {
+            let parent = w.nesting.count - 1;
+            if w.match_arm_seen_arrow[parent] && (next >= tokens.len || tokens[next].text != ",") {
+                w.match_arm_seen_arrow[parent] = false;
+                if w.match_arm_blank_lines > 0 {
+                    w.match_arm_pending_gap[parent] = true;
+                }
+            }
+        }
         let closes_inline_parent = next < tokens.len && tokens[next].text == "}" && in_inline_block(w);
         if !has_trailing_comment(tokens, i) && (next >= tokens.len
             || (!continues_after_brace(tokens[next].text) && !closes_inline_parent)) {
@@ -319,9 +366,19 @@ fn write_separator(w: Writer&, tokens: lexer::Token[:], i: i64) -> bool {
         let top = w.nesting.count - 1;
         let in_layout_block = top >= 0 && w.nesting.delimiters[top] == '{'
             && w.block_contexts[top] == BLOCK_LAYOUT;
-        if in_layout_block && !in_generic_arguments(w, i) && i != w.loop_binding_comma
-            && !has_trailing_comment(tokens, i) {
-            newline(w);
+        let is_match_pattern_comma = in_layout_block && w.block_is_match[top]
+            && !w.match_arm_seen_arrow[top];
+        if in_layout_block && !is_match_pattern_comma && !in_generic_arguments(w, i)
+            && i != w.loop_binding_comma {
+            if w.block_is_match[top] && w.match_arm_seen_arrow[top] {
+                w.match_arm_seen_arrow[top] = false;
+                if w.match_arm_blank_lines > 0 {
+                    w.match_arm_pending_gap[top] = true;
+                }
+            }
+            if !has_trailing_comment(tokens, i) {
+                newline(w);
+            }
         } else {
             space(w);
         }
@@ -348,6 +405,7 @@ fn write_separator(w: Writer&, tokens: lexer::Token[:], i: i64) -> bool {
 
 fn write_token(w: Writer&, tokens: lexer::Token[:], i: i64, marks: bool[:]) {
     let token = tokens[i];
+    flush_match_arm_gap(w, token.kind == lexer::PUNCTUATION && token.text == "}");
     if token.kind == lexer::COMMENT {
         if !w.line_start {
             space(w);
@@ -393,6 +451,9 @@ fn write_token(w: Writer&, tokens: lexer::Token[:], i: i64, marks: bool[:]) {
             }
             write_raw(w, token.text);
         } else {
+            if token.text == "=>" && in_match_body(w) {
+                w.match_arm_seen_arrow[w.nesting.count - 1] = true;
+            }
             if !w.line_start {
                 space(w);
             }

@@ -284,6 +284,54 @@ fn find_loop_binding_comma(tokens: lexer::Token[:], keyword: i64, generic: bool[
     return if index < tokens.len && tokens[index].text == "," { index } else { -1 };
 }
 
+fn is_match_block(tokens: lexer::Token[:], open_index: i64) -> bool {
+    var nested_braces: i64 = 0;
+    var parens: i64 = 0;
+    var squares: i64 = 0;
+    var i = open_index - 1;
+    while i >= 0 {
+        let token = tokens[i];
+        let text = token.text;
+        if token.kind == lexer::NEWLINE || token.kind == lexer::COMMENT {
+            i -= 1;
+            continue;
+        }
+        if text == "}" {
+            nested_braces += 1;
+        } else if text == "{" {
+            if nested_braces == 0 {
+                break;
+            }
+            nested_braces -= 1;
+            if nested_braces == 0 {
+                break;
+            }
+        } else if text == ")" {
+            parens += 1;
+        } else if text == "(" && parens > 0 {
+            parens -= 1;
+        } else if text == "]" {
+            squares += 1;
+        } else if text == "[" && squares > 0 {
+            squares -= 1;
+        }
+
+        if nested_braces == 0 && parens == 0 && squares == 0 {
+            if text == "match" {
+                return true;
+            }
+            if text == "=>" || text == ";" || text == "if" || text == "else"
+                || text == "while" || text == "for" || text == "loop"
+                || text == "guard" || text == "block" || text == "fn"
+                || text == "struct" || text == "enum" || is_function_modifier(text) {
+                return false;
+            }
+        }
+        i -= 1;
+    }
+    return false;
+}
+
 fn block_context(tokens: lexer::Token[:], open_index: i64) -> i32 {
     var nested_braces: i64 = 0;
     var parens: i64 = 0;
