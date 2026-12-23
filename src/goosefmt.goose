@@ -83,6 +83,7 @@ fn visit_file(
             final_newline: options.final_newline,
             compact_empty_blocks: options.compact_empty_blocks,
             preserve_single_item_blocks: options.preserve_single_item_blocks,
+            consistent_branch_braces: options.consistent_branch_braces,
         };
         let formatted = formatter::format_source(source, format_options);
         if formatted != source {
@@ -120,6 +121,7 @@ fn run_stdin(action: const u8[:], check_only: bool, options: config::Options) ->
             final_newline: options.final_newline,
             compact_empty_blocks: options.compact_empty_blocks,
             preserve_single_item_blocks: options.preserve_single_item_blocks,
+            consistent_branch_braces: options.consistent_branch_braces,
         };
         let formatted = formatter::format_source(source, format_options);
         if action == "format" && !check_only {

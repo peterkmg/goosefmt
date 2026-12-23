@@ -1,6 +1,7 @@
 // Goose source formatter.
 namespace formatter;
 
+import formatter_braces;
 import formatter_imports;
 import formatter_rules;
 import lexer;
@@ -10,6 +11,7 @@ struct FormatConfig {
     final_newline: bool,
     compact_empty_blocks: bool = false,
     preserve_single_item_blocks: bool = false,
+    consistent_branch_braces: bool = false,
 }
 
 struct Writer {
@@ -409,7 +411,17 @@ fn write_token(w: Writer&, tokens: lexer::Token[:], i: i64, marks: bool[:]) {
 
 fn format_source(source: const u8[:], config: FormatConfig) -> u8[>..] {
     let import_source = format_imports(source);
-    let tokens = lexer::lex(import_source);
+    let braced_source: u8[>..] = if config.consistent_branch_braces {
+        format_match_braces(import_source)
+    } else {
+        []
+    };
+    let active_source: const u8[:] = if config.consistent_branch_braces {
+        braced_source
+    } else {
+        import_source
+    };
+    let tokens = lexer::lex(active_source);
     let marks = generic_angles(tokens);
     let function_breaks = function_declaration_breaks(tokens);
     var w = writer(config);

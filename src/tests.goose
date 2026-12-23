@@ -298,6 +298,35 @@ fn test_consistent_branch_braces() {
 
     let nested_mixed = "fn f(a: i32, b: i32) -> i32 {\n    match a {\n        0 => match b {\n            1 => { 10 },\n            _ => { 20 },\n        },\n        _ => { 0 },\n    }\n}\n";
     assert(count_rule(nested_mixed, 21, options) == 1);
+
+    let auto_cfg = formatter::FormatConfig {
+        indent_width: 4,
+        final_newline: true,
+        compact_empty_blocks: true,
+        preserve_single_item_blocks: true,
+        consistent_branch_braces: true,
+    };
+    let auto_actual = formatter::format_source(mixed, auto_cfg);
+    assert(auto_actual == braced_inline);
+    assert(formatter::format_source(auto_actual, auto_cfg) == auto_actual);
+    assert(count_rule(auto_actual, 21, options) == 0);
+    expect_rule(auto_actual, 1, 0);
+
+    let all_expr_actual = formatter::format_source(all_expr, auto_cfg);
+    assert(all_expr_actual == all_expr);
+
+    let nested_auto = formatter::format_source(nested_mixed, auto_cfg);
+    let nested_expected = "fn f(a: i32, b: i32) -> i32 {\n    match a {\n        0 => {\n            match b {\n                1 => { 10 },\n                _ => { 20 },\n            }\n        },\n        _ => { 0 },\n    }\n}\n";
+    assert(nested_auto == nested_expected);
+    assert(formatter::format_source(nested_auto, auto_cfg) == nested_auto);
+    assert(count_rule(nested_auto, 21, options) == 0);
+
+    let with_comment = "fn f(status: Status) -> DispatchResult {\n    match status {\n        NeedFds => DispatchResult.NeedFds, // need fds\n        Ok => {\n            work();\n            DispatchResult.Ok\n        },\n    }\n}\n";
+    let comment_expected = "fn f(status: Status) -> DispatchResult {\n    match status {\n        NeedFds => { DispatchResult.NeedFds }, // need fds\n        Ok => {\n            work();\n            DispatchResult.Ok\n        },\n    }\n}\n";
+    assert(formatter::format_source(with_comment, auto_cfg) == comment_expected);
+
+    assert(config::set_boolean(options, "format", "consistent_branch_braces", "true") == "");
+    assert(options.consistent_branch_braces);
 }
 
 fn test_comment_policy() {
