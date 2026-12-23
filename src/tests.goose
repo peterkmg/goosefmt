@@ -311,6 +311,47 @@ fn test_match_arm_blank_lines() {
     assert(config::set_match_arm_blank_lines(options, "format", "match_arm_blank_lines", "-1").len > 0);
 }
 
+fn test_consistent_if_branch_layout() {
+    let cfg = formatter::FormatConfig {
+        indent_width: 2,
+        final_newline: true,
+        compact_empty_blocks: true,
+        preserve_single_item_blocks: true,
+        consistent_if_branch_layout: true,
+    };
+    let mixed_else = "fn f() {\n  if next {\n    node_link(next, lane).prev = range.last;\n  } else { list.last = range.last; }\n}\n";
+    let expanded_else = "fn f() {\n  if next {\n    node_link(next, lane).prev = range.last;\n  } else {\n    list.last = range.last;\n  }\n}\n";
+    let actual_else = formatter::format_source(mixed_else, cfg);
+    assert(actual_else == expanded_else);
+    assert(formatter::format_source(actual_else, cfg) == expanded_else);
+
+    let mixed_if = "fn f() {\n  if ok { return 1; } else {\n    cleanup();\n    return 0;\n  }\n}\n";
+    let expanded_if = "fn f() {\n  if ok {\n    return 1;\n  } else {\n    cleanup();\n    return 0;\n  }\n}\n";
+    let actual_if = formatter::format_source(mixed_if, cfg);
+    assert(actual_if == expanded_if);
+    assert(formatter::format_source(actual_if, cfg) == expanded_if);
+
+    let mixed_chain = "fn f() -> i32 {\n  if a { 1 } else if b {\n    work();\n    2\n  } else { 3 }\n}\n";
+    let expanded_chain = "fn f() -> i32 {\n  if a {\n    1\n  } else if b {\n    work();\n    2\n  } else {\n    3\n  }\n}\n";
+    let actual_chain = formatter::format_source(mixed_chain, cfg);
+    assert(actual_chain == expanded_chain);
+    assert(formatter::format_source(actual_chain, cfg) == expanded_chain);
+
+    let all_inline = "fn f(ok: bool) -> i32 {\n  if ok { 0 } else { 1 }\n}\n";
+    assert(formatter::format_source(all_inline, cfg) == all_inline);
+
+    let guard_inline = "fn f(ok: bool) -> bool {\n  guard ok else { return false; }\n  return true;\n}\n";
+    assert(formatter::format_source(guard_inline, cfg) == guard_inline);
+
+    let nested_single = "fn f() {\n  if outer {\n    if inner { return; }\n    work();\n  } else {\n    other();\n  }\n}\n";
+    assert(formatter::format_source(nested_single, cfg) == nested_single);
+
+    var options = config::defaults();
+    assert(!options.consistent_if_branch_layout);
+    assert(config::set_boolean(options, "format", "consistent_if_branch_layout", "true") == "");
+    assert(options.consistent_if_branch_layout);
+}
+
 fn test_operator_continuations() {
     let expected = "fn f() -> bool {\n    return a &&\n        b &&\n        (c || d);\n}\n";
     expect_format("fn f()->bool{\nreturn a&&\nb&&\n(c||d);\n}", expected);
@@ -797,6 +838,7 @@ fn main() {
     test_inline_struct_literals();
     test_boolean_operator_wrapping();
     test_match_arm_blank_lines();
+    test_consistent_if_branch_layout();
     test_operator_continuations();
     test_references_and_angles();
     test_modifiers();

@@ -38,6 +38,7 @@ compact_empty_blocks = false
 preserve_single_item_blocks = false
 inline_struct_literals = false
 consistent_branch_braces = false
+consistent_if_branch_layout = false
 match_arm_blank_lines = 0
 break_boolean_operators = "preserve"
 bin_pack_parameters = "bin_pack"
@@ -112,8 +113,10 @@ bodies. Set `inline_struct_literals = true` to keep nonempty struct and variant 
 line when they fit within `max_line_length` and contain no comments, multiline literals, or
 trailing commas. Set `consistent_branch_braces = true` under `[format]` to wrap braceless `match`
 arms in `{ ... }` whenever another arm in the same `match` uses a block (single-line arms stay on
-one line when `preserve_single_item_blocks = true`). All four settings default to `false` and can
-be enabled independently.
+one line when `preserve_single_item_blocks = true`). Set `consistent_if_branch_layout = true` to
+expand all branches of an `if` / `else if` / `else` chain to multiline whenever any branch in the
+chain is multiline, while still allowing chains whose branches are all single-line to stay inline.
+All five settings default to `false` and can be enabled independently.
 
 `bin_pack_parameters` and `bin_pack_arguments` control wrapping for function parameter lists and
 function call argument lists (default `"bin_pack"`), using `max_line_length` as the line budget

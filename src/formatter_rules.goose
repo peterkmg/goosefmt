@@ -333,6 +333,163 @@ fn is_match_block(tokens: lexer::Token[:], open_index: i64) -> bool {
     return false;
 }
 
+fn matching_brace_forward(tokens: lexer::Token[:], open: i64) -> i64 {
+    var depth: i64 = 0;
+    for i in open..tokens.len {
+        if tokens[i].kind != lexer::PUNCTUATION {
+            continue;
+        }
+        if tokens[i].text == "{" {
+            depth += 1;
+        } else if tokens[i].text == "}" {
+            depth -= 1;
+            if depth == 0 {
+                return i;
+            }
+        }
+    }
+    return -1;
+}
+
+fn matching_brace_backward(tokens: lexer::Token[:], close: i64) -> i64 {
+    var depth: i64 = 0;
+    var i = close;
+    while i >= 0 {
+        if tokens[i].kind == lexer::PUNCTUATION {
+            if tokens[i].text == "}" {
+                depth += 1;
+            } else if tokens[i].text == "{" {
+                depth -= 1;
+                if depth == 0 {
+                    return i;
+                }
+            }
+        }
+        i -= 1;
+    }
+    return -1;
+}
+
+fn if_branch_introducer(tokens: lexer::Token[:], open_index: i64) -> i64 {
+    var nested_braces: i64 = 0;
+    var parens: i64 = 0;
+    var squares: i64 = 0;
+    var i = open_index - 1;
+    while i >= 0 {
+        let token = tokens[i];
+        if token.kind == lexer::NEWLINE || token.kind == lexer::COMMENT {
+            i -= 1;
+            continue;
+        }
+        let text = token.text;
+        if text == "}" {
+            nested_braces += 1;
+        } else if text == "{" {
+            if nested_braces == 0 {
+                return -1;
+            }
+            nested_braces -= 1;
+        } else if text == ")" {
+            parens += 1;
+        } else if text == "(" && parens > 0 {
+            parens -= 1;
+        } else if text == "]" {
+            squares += 1;
+        } else if text == "[" && squares > 0 {
+            squares -= 1;
+        } else if nested_braces == 0 && parens == 0 && squares == 0 {
+            if text == "if" || text == "else" {
+                return i;
+            }
+            if text == ";" || text == "=>" || text == "while" || text == "for"
+                || text == "loop" || text == "guard" || text == "block" || text == "fn"
+                || text == "match" || text == "struct" || text == "enum"
+                || is_function_modifier(text) {
+                return -1;
+            }
+        }
+        i -= 1;
+    }
+    return -1;
+}
+
+fn if_chain_first_brace(tokens: lexer::Token[:], open_index: i64) -> i64 {
+    var cur = open_index;
+    while cur >= 0 {
+        let kw = if_branch_introducer(tokens, cur);
+        if kw < 0 {
+            return -1;
+        }
+        var else_idx = -1;
+        if tokens[kw].text == "else" {
+            else_idx = kw;
+        } else {
+            let before = previous_significant(tokens, kw);
+            if before >= 0 && tokens[before].text == "else" {
+                else_idx = before;
+            } else {
+                return cur;
+            }
+        }
+        let prev_close = previous_significant(tokens, else_idx);
+        if prev_close < 0 || tokens[prev_close].kind != lexer::PUNCTUATION
+            || tokens[prev_close].text != "}" {
+            return -1;
+        }
+        cur = matching_brace_backward(tokens, prev_close);
+    }
+    return -1;
+}
+
+fn if_chain_next_brace(tokens: lexer::Token[:], close_index: i64) -> i64 {
+    let next = next_significant(tokens, close_index + 1);
+    if next >= tokens.len || tokens[next].text != "else" {
+        return -1;
+    }
+    let after = next_significant(tokens, next + 1);
+    if after >= tokens.len {
+        return -1;
+    }
+    if tokens[after].kind == lexer::PUNCTUATION && tokens[after].text == "{" {
+        return after;
+    }
+    if tokens[after].text != "if" {
+        return -1;
+    }
+    var parens: i64 = 0;
+    var squares: i64 = 0;
+    var braces: i64 = 0;
+    var i = after + 1;
+    while i < tokens.len {
+        let token = tokens[i];
+        if token.kind == lexer::PUNCTUATION {
+            if token.text == "(" {
+                parens += 1;
+            } else if token.text == ")" && parens > 0 {
+                parens -= 1;
+            } else if token.text == "[" {
+                squares += 1;
+            } else if token.text == "]" && squares > 0 {
+                squares -= 1;
+            } else if token.text == "{" {
+                if parens == 0 && squares == 0 && braces == 0 {
+                    return i;
+                }
+                braces += 1;
+            } else if token.text == "}" {
+                if braces == 0 {
+                    return -1;
+                }
+                braces -= 1;
+            } else if token.text == ";" && parens == 0 && squares == 0 && braces == 0 {
+                return -1;
+            }
+        }
+        i += 1;
+    }
+    return -1;
+}
+
 fn block_context(tokens: lexer::Token[:], open_index: i64) -> i32 {
     var nested_braces: i64 = 0;
     var parens: i64 = 0;
