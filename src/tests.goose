@@ -152,6 +152,23 @@ fn test_operator_continuations() {
     expect_rule("fn f() -> bool {\n    return a &&\n    b;\n}\n", 1, 1);
     expect_fragment("fn f(){\nreturn first || // keep\nsecond;\n}", "first || // keep\n        second;");
     expect_fragment("fn f(){\nreturn a +\nb;\n}", "a +\n        b;");
+
+    let nested_cond = "fn f() {\n    if size.width > 0\n        && (anchor.x < 0\n            || anchor.y < 0\n            || (anchor.x as i64) + anchor.width > size.width\n            || (anchor.y as i64) + anchor.height > size.height) {\n                return false;\n    }\n}\n";
+    expect_format("fn f(){\nif size.width>0\n&& (anchor.x<0\n|| anchor.y<0\n|| (anchor.x as i64)+anchor.width>size.width\n|| (anchor.y as i64)+anchor.height>size.height){\nreturn false;\n}\n}", nested_cond);
+    expect_rule(nested_cond, 1, 0);
+    expect_rule("fn f() -> bool {\n    return a\n        && (b\n        || c);\n}\n", 1, 1);
+
+    let grouped = "fn f() -> bool {\n    return a\n        && (b\n            || c)\n        && d;\n}\n";
+    expect_format("fn f()->bool{\nreturn a\n&& (b\n|| c)\n&& d;\n}", grouped);
+    expect_rule(grouped, 1, 0);
+
+    let closing_paren_block = "fn f() {\n    if size.width > 0\n        && (anchor.x < 0\n            || anchor.y < 0\n        ) {\n            return false;\n    }\n}\n";
+    expect_format("fn f(){\nif size.width>0\n&& (anchor.x<0\n|| anchor.y<0\n){\nreturn false;\n}\n}", closing_paren_block);
+    expect_rule(closing_paren_block, 1, 0);
+
+    let nested_brackets = "fn f() {\n    let grid = [\n        [\n            1,\n            2\n        ]\n    ];\n}\n";
+    expect_format("fn f(){\nlet grid=[\n[\n1,\n2\n]\n];\n}", nested_brackets);
+    expect_rule(nested_brackets, 1, 0);
 }
 
 fn test_references_and_angles() {
