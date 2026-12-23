@@ -35,6 +35,7 @@ indent_width = 4
 final_newline = true
 compact_empty_blocks = false
 preserve_single_item_blocks = false
+consistent_if_branch_layout = false
 
 [lint]
 max_line_length = 120
@@ -97,7 +98,10 @@ four-space indentation, and preserves literal contents.
 Set `compact_empty_blocks = true` to write empty brace pairs as `{}`. Set
 `preserve_single_item_blocks = true` to keep a code block with one statement or expression on
 one line when it is already written that way. This setting preserves line breaks in multiline
-bodies. Both settings default to `false` and can be enabled independently.
+bodies. Set `consistent_if_branch_layout = true` to expand all branches of an `if` / `else if` /
+`else` chain to multiline whenever any branch in the chain is multiline, while still allowing
+chains whose branches are all single-line to stay inline. All three settings default to `false`
+and can be enabled independently.
 
 `G014` counts physical lines from the opening body brace through the closing brace, including
 comments and blank lines. `G017` is a local, syntax-based warning: it tracks direct pool-result

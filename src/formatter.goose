@@ -10,6 +10,7 @@ struct FormatConfig {
     final_newline: bool,
     compact_empty_blocks: bool = false,
     preserve_single_item_blocks: bool = false,
+    consistent_if_branch_layout: bool = false,
 }
 
 struct Writer {
@@ -18,6 +19,7 @@ struct Writer {
     indent_width: i64,
     compact_empty_blocks: bool,
     preserve_single_item_blocks: bool,
+    consistent_if_branch_layout: bool,
     previous_index: i64,
     source_newlines: i64,
     square_depth: i64,
@@ -39,6 +41,7 @@ fn writer(config: FormatConfig) -> Writer {
         indent_width: config.indent_width,
         compact_empty_blocks: config.compact_empty_blocks,
         preserve_single_item_blocks: config.preserve_single_item_blocks,
+        consistent_if_branch_layout: config.consistent_if_branch_layout,
         previous_index: -1,
         source_newlines: 0,
         square_depth: 0,
@@ -228,6 +231,34 @@ fn write_source_newline(w: Writer&, tokens: lexer::Token[:], i: i64, generic: bo
     }
 }
 
+fn if_chain_has_multiline_branch(
+    tokens: lexer::Token[:],
+    open_index: i64,
+    compact_empty: bool
+) -> bool {
+    var cur = if_chain_first_brace(tokens, open_index);
+    if cur < 0 {
+        return false;
+    }
+    while cur >= 0 {
+        let close = matching_brace_forward(tokens, cur);
+        if close < 0 {
+            return false;
+        }
+        var first_non_nl = cur + 1;
+        while first_non_nl < close && tokens[first_non_nl].kind == lexer::NEWLINE {
+            first_non_nl += 1;
+        }
+        let is_compact_empty = compact_empty && first_non_nl == close;
+        let is_inline = is_compact_empty || inline_block_end(tokens, cur, compact_empty) == close;
+        if !is_inline {
+            return true;
+        }
+        cur = if_chain_next_brace(tokens, close);
+    }
+    return false;
+}
+
 fn write_brace(w: Writer&, tokens: lexer::Token[:], i: i64) -> bool {
     let token = tokens[i];
     if token.text == "{" && token.kind == lexer::PUNCTUATION {
@@ -237,7 +268,9 @@ fn write_brace(w: Writer&, tokens: lexer::Token[:], i: i64) -> bool {
         write_char(w, '{');
         var context = block_context(tokens, i);
         if w.preserve_single_item_blocks && context == BLOCK_STATEMENT
-            && inline_block_end(tokens, i, w.compact_empty_blocks) > i + 1 {
+            && inline_block_end(tokens, i, w.compact_empty_blocks) > i + 1
+            && !(w.consistent_if_branch_layout
+                && if_chain_has_multiline_branch(tokens, i, w.compact_empty_blocks)) {
             context = BLOCK_INLINE;
         }
         push_delimiter(w, '{', context);
