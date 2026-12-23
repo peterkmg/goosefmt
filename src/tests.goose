@@ -432,6 +432,10 @@ fn test_parens_and_constants() {
         "fn f(b: u8) -> bool {\n    guard (b & 0xC0) == 0x80 else {\n        return false;\n    }\n    true\n}\n");
     expect_format("fn f(extra:i64){for i in(extra / 4) as i64{use(i);}}",
         "fn f(extra: i64) {\n    for i in (extra / 4) as i64 {\n        use(i);\n    }\n}\n");
+    expect_format("fn f(){const for <Name> in[A,B]{use(Name);}}",
+        "fn f() {\n    const for <Name> in [A, B] {\n        use(Name);\n    }\n}\n");
+    expect_format("fn f(){for x in[1,2]{use(x);}}",
+        "fn f() {\n    for x in [1, 2] {\n        use(x);\n    }\n}\n");
     expect_rule("fn f(){if(x){}while(x){}for(x in xs){}guard(x)else{}match(x){}return(x);}\n", 13, 6);
     expect_rule("fn f(){if (x) && y {}while ready(x) {}return (x) + y;}\n", 13, 0);
     expect_rule("const bad_name = 1;\nconst GOOD_NAME: i32 = 2;\n", 16, 1);
