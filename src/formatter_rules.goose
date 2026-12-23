@@ -483,7 +483,9 @@ fn ordinary_space(tokens: lexer::Token[:], previous_index: i64, current_index: i
             || p.text == "yield" || p.text == "as");
     }
     if c == "[" {
-        if p.kind == lexer::IDENT && (p.text == "return" || p.text == "break") {
+        if p.kind == lexer::IDENT && (p.text == "return" || p.text == "break"
+            || p.text == "in" || p.text == "yield" || p.text == "if" || p.text == "while"
+            || p.text == "guard" || p.text == "match") {
             return true;
         }
         if is_binary_operator(p.text) {
