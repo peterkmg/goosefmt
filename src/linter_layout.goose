@@ -72,7 +72,7 @@ fn lint_lines(source: const u8[:], tokens: lexer::Token[:], generic: bool[:],
             let token = tokens[state.token_index];
             if token.kind == lexer::PUNCTUATION {
                 var closing = expected;
-                if continued && token.text == "{" {
+                if token.text == "{" {
                     let context = formatter::block_context(tokens, state.token_index);
                     closing = formatter::closing_block_indent(state.nesting, context, expected, continued);
                 }

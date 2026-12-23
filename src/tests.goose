@@ -369,6 +369,23 @@ fn test_operator_continuations() {
     expect_format("fn f(){\nlet x=value.\nfield.\nmethod();\n}", trailing_dot);
     expect_rule(trailing_dot, 1, 0);
     expect_fragment("fn f(){\nitems[0]\n.method();\n}", "items[0]\n        .method();");
+
+    let nested_cond = "fn f() {\n    if size.width > 0\n        && (anchor.x < 0\n            || anchor.y < 0\n            || (anchor.x as i64) + anchor.width > size.width\n            || (anchor.y as i64) + anchor.height > size.height) {\n                return false;\n    }\n}\n";
+    expect_format("fn f(){\nif size.width>0\n&& (anchor.x<0\n|| anchor.y<0\n|| (anchor.x as i64)+anchor.width>size.width\n|| (anchor.y as i64)+anchor.height>size.height){\nreturn false;\n}\n}", nested_cond);
+    expect_rule(nested_cond, 1, 0);
+    expect_rule("fn f() -> bool {\n    return a\n        && (b\n        || c);\n}\n", 1, 1);
+
+    let grouped = "fn f() -> bool {\n    return a\n        && (b\n            || c)\n        && d;\n}\n";
+    expect_format("fn f()->bool{\nreturn a\n&& (b\n|| c)\n&& d;\n}", grouped);
+    expect_rule(grouped, 1, 0);
+
+    let closing_paren_block = "fn f() {\n    if size.width > 0\n        && (anchor.x < 0\n            || anchor.y < 0\n        ) {\n            return false;\n    }\n}\n";
+    expect_format("fn f(){\nif size.width>0\n&& (anchor.x<0\n|| anchor.y<0\n){\nreturn false;\n}\n}", closing_paren_block);
+    expect_rule(closing_paren_block, 1, 0);
+
+    let nested_brackets = "fn f() {\n    let grid = [\n        [\n            1,\n            2\n        ]\n    ];\n}\n";
+    expect_format("fn f(){\nlet grid=[\n[\n1,\n2\n]\n];\n}", nested_brackets);
+    expect_rule(nested_brackets, 1, 0);
 }
 
 fn test_references_and_angles() {
@@ -736,7 +753,7 @@ fn test_parameter_and_argument_packing() {
         "fn with_trailing(\n    a: i32,\n    b: i32,\n    c: i32,\n    d: i32,\n) -> i32 {\n    return a;\n}\n",
         cfg
     );
-    let nested_calls = "fn f() {\n    outer(\n        inner(\n        first_very_long_arg, second_very_long_arg,\n        third_very_long_arg\n        ),\n        final_arg\n    );\n}\n";
+    let nested_calls = "fn f() {\n    outer(\n        inner(\n            first_very_long_arg, second_very_long_arg,\n            third_very_long_arg\n        ),\n        final_arg\n    );\n}\n";
     expect_format_config(
         "fn f() {\n    outer(inner(first_very_long_arg, second_very_long_arg, third_very_long_arg), final_arg);\n}\n",
         nested_calls,

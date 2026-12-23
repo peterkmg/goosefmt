@@ -36,28 +36,22 @@ fn advance_indentation(state: Indentation&, delimiter: u8, line_indent: i64, clo
 }
 
 fn indent_level(state: Indentation&, first: u8, extra: bool) -> i64 {
-    var index = state.count - 1;
+    let index = state.count - 1;
     if index >= 0 && opening_delimiter(first) == state.delimiters[index] {
-        if first == '}' {
-            return state.closing_indents[index];
-        }
-        index -= 1;
+        return state.closing_indents[index];
     }
-    var base: i64 = 0;
-    var continuation = extra;
-    while index >= 0 {
+    if index >= 0 {
         if state.delimiters[index] == '{' {
-            base = state.opening_indents[index] + 1;
-            break;
+            return state.opening_indents[index] + 1 + (if extra { 1 } else { 0 });
         }
-        continuation = true;
-        index -= 1;
+        return state.opening_indents[index] + 1;
     }
-    return base + (if continuation { 1 } else { 0 });
+    return if extra { 1 } else { 0 };
 }
 
 fn closing_block_indent(state: Indentation&, context: i32, line_indent: i64, continued: bool) -> i64 {
-    if continued && context == BLOCK_STATEMENT {
+    let _ = continued;
+    if context == BLOCK_STATEMENT {
         let statement_indent = indent_level(state, '{', false);
         if statement_indent < line_indent { return statement_indent; }
     }
