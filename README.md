@@ -38,6 +38,7 @@ compact_empty_blocks = false
 preserve_single_item_blocks = false
 inline_struct_literals = false
 consistent_branch_braces = false
+match_arm_blank_lines = 0
 break_boolean_operators = "preserve"
 bin_pack_parameters = "bin_pack"
 bin_pack_parameters_max = 4
@@ -132,6 +133,11 @@ Set `break_boolean_operators = "before"` (or `true`) to split boolean `&&` / `||
 that exceed `max_line_length` onto continuation lines with each operator leading the next line,
 or `"after"` to keep each operator at the end of the preceding line. The default `"preserve"`
 leaves existing line breaks unchanged.
+
+`match_arm_blank_lines` controls blank lines between `match` arms (default `0`, which removes
+blank lines between arms while preserving blank lines inside arm bodies). Set it to a positive
+integer (`1`–`8`) to enforce that many blank lines between arms, or `"preserve"` to keep
+existing source blank lines.
 
 `G014` counts physical lines from the opening body brace through the closing brace, including
 comments and blank lines. `G017` is a local, syntax-based warning: it tracks direct pool-result
